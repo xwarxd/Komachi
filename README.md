@@ -4,7 +4,9 @@
 
 # Komachi
 
-A manga, webtoon and comic reader for Android. Komachi is a fork of [Mihon](https://github.com/mihonapp/mihon), with a built-in translator, separate galleries and a smoother reader.
+A manga, webtoon and comic reader for Android that can translate pages for you.
+
+Komachi is a fork of [Mihon](https://github.com/mihonapp/mihon). It keeps everything Mihon does, and adds a translator that works right inside the reader. It finds the speech bubbles on your phone and writes the translation in their place, so you can read chapters that nobody has translated yet. You can also split your library into separate galleries, and scrolling through long webtoons is smoother.
 
 <p align="center">
   <img src="./.github/assets/screenshots/library.png" alt="Manga gallery" width="200">
@@ -53,9 +55,9 @@ Download an APK from the [latest release](https://github.com/xwarxd/Komachi/rele
 
 In Mihon, create a backup from **Settings > Data and storage**. Then restore that file in the same place in Komachi.
 
-## Problems and questions
+## Ideas and requests
 
-Please report problems with Komachi [here](https://github.com/xwarxd/Komachi/issues), and not to the Mihon team. They do not make or support this app.
+Would you like a new feature, or did something not work? Feel free to [tell me here](https://github.com/xwarxd/Komachi/issues/new). You do not need to be technical, just describe what you would like. All ideas are welcome, big or small, and I reply quickly. Please do not send Komachi problems to the Mihon team, as they do not make or support this app.
 
 ## Credits
 
