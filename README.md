@@ -8,6 +8,15 @@ A manga, webtoon and comic reader for Android. Komachi is a fork of [Mihon](http
 
 It installs next to Mihon, so you can keep both.
 
+<p align="center">
+  <img src="./.github/assets/screenshots/library.png" alt="Manga gallery" width="200">
+  <img src="./.github/assets/screenshots/webtoons.png" alt="Webtoon gallery" width="200">
+  <img src="./.github/assets/screenshots/translate.png" alt="A translated page in the translator" width="200">
+  <img src="./.github/assets/screenshots/history.png" alt="Reading history" width="200">
+</p>
+
+<p align="center"><em>The titles, covers and pages in these pictures are samples made for this page.</em></p>
+
 ## What Komachi adds
 
 **Translate chapters**
