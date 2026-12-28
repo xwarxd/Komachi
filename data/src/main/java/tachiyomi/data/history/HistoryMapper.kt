@@ -31,6 +31,7 @@ object HistoryMapper {
         chapterNumber: String?,
         readAt: Instant?,
         readDuration: Long,
+        viewerFlags: Long,
     ): HistoryWithRelations = HistoryWithRelations(
         id = historyId,
         chapterId = chapterId,
@@ -46,5 +47,6 @@ object HistoryMapper {
             url = thumbnailUrl,
             lastModified = coverLastModified,
         ),
+        viewerFlags = viewerFlags,
     )
 }

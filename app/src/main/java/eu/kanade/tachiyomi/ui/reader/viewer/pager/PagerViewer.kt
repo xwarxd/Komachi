@@ -26,6 +26,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.GeneralSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.LocalPageColorFilter
 import eu.kanade.tachiyomi.ui.reader.viewer.PagedSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView.ZoomStartPosition
+import eu.kanade.tachiyomi.ui.reader.viewer.SidePadding
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelInput
@@ -72,6 +73,11 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      */
     val general: GeneralSettings
         get() = settingsViewModel.general.value
+
+    private val sidePaddingSetting = settingsViewModel.viewerSidePadding
+
+    val sidePadding: SidePadding
+        get() = sidePaddingSetting.value
 
     val imageZoomType: ZoomStartPosition
         get() = paged.page.zoomStart.position(
@@ -130,7 +136,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
             if (activity.viewModel.state.value.menuVisible || general.longTapEnabled) {
                 val item = adapter.items.getOrNull(pager.currentItem)
                 if (item is ReaderPage) {
-                    activity.onPageLongTap(item)
+                    activity.onLongTap(item)
                     return@f true
                 }
             }
@@ -148,6 +154,11 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
             }
             if (old?.dualPageSplit != new.dualPageSplit && !new.dualPageSplit) {
                 cleanupPageSplit()
+            }
+        }
+        sidePaddingSetting.collectChanges(scope) { old, _ ->
+            if (old != null) {
+                refreshAdapter()
             }
         }
         settingsViewModel.paged.collectChanges(scope) { old, new ->

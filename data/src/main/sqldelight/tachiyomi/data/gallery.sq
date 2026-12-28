@@ -1,0 +1,39 @@
+CREATE TABLE gallery(
+    id INTEGER NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    type INTEGER NOT NULL,
+    `order` INTEGER NOT NULL UNIQUE
+);
+
+-- Insert main gallery
+INSERT OR IGNORE INTO gallery(id, name, type, `order`) VALUES (0, '', 0, 0);
+
+getGalleries:
+SELECT id, name, type, `order`
+FROM gallery
+ORDER BY `order`;
+
+getGalleryByMangaId:
+SELECT id, name, type, `order`
+FROM gallery
+WHERE id = coalesce((SELECT gallery_id FROM manga_gallery WHERE manga_id = :mangaId), 0);
+
+insert:
+-- The position is taken inside the insert, so two galleries created at once cannot claim the same one
+INSERT INTO gallery(name, type, `order`)
+SELECT :name, :type, coalesce(max(`order`), -1) + 1
+FROM gallery;
+
+update:
+UPDATE gallery
+SET name = :name, type = :type
+WHERE id = :id;
+
+updateOrder:
+UPDATE gallery
+SET `order` = :order
+WHERE id = :id;
+
+delete:
+DELETE FROM gallery
+WHERE id = :id;

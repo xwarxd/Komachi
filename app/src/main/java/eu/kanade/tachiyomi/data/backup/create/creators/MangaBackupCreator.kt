@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import mihon.core.common.extensions.toByteArray
 import mihon.core.common.extensions.toEpochMillisOrZero
+import mihon.domain.gallery.interactor.GetGalleries
+import mihon.domain.gallery.interactor.GetMangaGalleries
 import tachiyomi.domain.category.repository.CategoryRepository
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.repository.HistoryRepository
@@ -27,18 +29,30 @@ class MangaBackupCreator(
     private val categoryRepository: CategoryRepository,
     private val historyRepository: HistoryRepository,
     private val trackRepository: TrackRepository,
+    private val getGalleries: GetGalleries,
+    private val getMangaGalleries: GetMangaGalleries,
 ) {
 
     /**
      * Builds the entries a chunk at a time, so only one chunk's chapters are held at once.
      */
     operator fun invoke(mangas: List<Manga>, options: BackupOptions): Flow<BackupManga> = flow {
+        val galleryOrders = if (options.categories) getGalleryOrders() else emptyMap()
         mangas.chunked(CHUNK_SIZE).forEach { chunk ->
-            backupMangas(chunk, options).forEach { emit(it) }
+            backupMangas(chunk, options, galleryOrders).forEach { emit(it) }
         }
     }
 
-    private suspend fun backupMangas(mangas: List<Manga>, options: BackupOptions): List<BackupManga> {
+    private suspend fun getGalleryOrders(): Map<Long, Long> {
+        val ordersById = getGalleries.await().associate { it.id to it.order }
+        return getMangaGalleries.await().mapValues { (_, galleryId) -> ordersById.getValue(galleryId) }
+    }
+
+    private suspend fun backupMangas(
+        mangas: List<Manga>,
+        options: BackupOptions,
+        galleryOrders: Map<Long, Long>,
+    ): List<BackupManga> {
         val mangaIds = mangas.map { it.id }
 
         val excludedScanlatorsByMangaId = mangaRepository.getExcludedScanlatorsByMangaIds(mangaIds)
@@ -60,6 +74,7 @@ class MangaBackupCreator(
             val mangaObject = manga.toBackupManga()
             val chapters = chaptersByMangaId[manga.id].orEmpty()
 
+            mangaObject.galleryOrder = galleryOrders[manga.id]
             mangaObject.excludedScanlators = excludedScanlatorsByMangaId[manga.id].orEmpty()
 
             if (options.chapters) {

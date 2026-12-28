@@ -12,6 +12,8 @@ data class RestoredManga(
     val history: List<RestoredHistory>,
     val tracks: List<Track>,
     val excludedScanlators: List<String>,
+    /** Null leaves the manga in the gallery it's in. */
+    val galleryId: Long? = null,
 )
 
 data class RestoredHistory(

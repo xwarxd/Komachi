@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import ca.mpreg.webgpuviewer.viewer.ComposePageSize
 import ca.mpreg.webgpuviewer.viewer.ImagePage
+import eu.kanade.presentation.reader.ChapterSwipeHint
 import eu.kanade.presentation.reader.ChapterTransition
 import eu.kanade.presentation.reader.ReaderError
 import eu.kanade.presentation.util.formattedMessage
@@ -38,10 +40,6 @@ import tachiyomi.source.local.isLocal
 
 /** The side padding `PagerTransitionHolder` gave the same transition view. */
 private const val TRANSITION_SIDE_PADDING = 64
-
-/** The padding `WebtoonTransitionHolder` gave it, which took only the height it needed. */
-private const val STRIP_TRANSITION_SIDE_PADDING = 32
-private const val STRIP_TRANSITION_VERTICAL_PADDING = 128
 
 /** How much of the viewport `WebtoonPageHolder` gave its error layout. */
 private const val STRIP_ERROR_HEIGHT_FRACTION = 0.8f
@@ -150,12 +148,12 @@ class ProgressPage(viewer: WebGpuViewer) : ReaderComposePage(viewer) {
     }
 }
 
-/** The page between two chapters, or before the first and after the last. */
+/** The page between two chapters, or before the first and after the last. It fills the screen in the long strip too. */
 class TransitionPage(
     viewer: WebGpuViewer,
     val prevChapter: ReaderChapter?,
     val nextChapter: ReaderChapter?,
-) : ReaderComposePage(viewer, ComposePageSize.Wrap) {
+) : ReaderComposePage(viewer, if (viewer.isContinuous) ComposePageSize.Auto else ComposePageSize.Wrap) {
 
     /** As the pager and webtoon adapters framed it: leaving [prevChapter] for [nextChapter]. */
     private val transition: ChapterTransition? = when {
@@ -175,21 +173,21 @@ class TransitionPage(
             LocalTextStyle provides MaterialTheme.typography.bodySmall,
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
         ) {
-            // The padding the holder each viewer used to inflate this into gave it.
-            val padding = if (viewer is WebGpuViewerContinuous) {
-                Modifier.padding(
-                    horizontal = STRIP_TRANSITION_SIDE_PADDING.dp,
-                    vertical = STRIP_TRANSITION_VERTICAL_PADDING.dp,
-                )
-            } else {
-                Modifier.padding(horizontal = TRANSITION_SIDE_PADDING.dp)
-            }
-            Box(modifier = padding.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = TRANSITION_SIDE_PADDING.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 ChapterTransition(
                     transition = transition,
                     currChapterDownloaded = transition.from.pageLoader?.isLocal == true,
                     goingToChapterDownloaded = goingToChapterDownloaded,
                 )
+                if (viewer.isContinuous && transition.to != null) {
+                    // The same page is below one chapter and above the other
+                    ChapterSwipeHint(toNext = viewer.viewerChapters?.currChapter != nextChapter)
+                }
             }
         }
     }

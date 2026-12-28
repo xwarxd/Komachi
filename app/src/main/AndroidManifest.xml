@@ -175,6 +175,10 @@
             android:exported="false" />
 
         <activity
+            android:name="mihon.feature.translation.TranslationActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".extension.util.ExtensionInstallActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />

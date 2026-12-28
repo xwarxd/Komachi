@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import ca.mpreg.imagedecoder.ImageDecoder
@@ -68,7 +71,9 @@ import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
+import java.util.Collections
 import java.util.TreeSet
+import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.min
@@ -302,14 +307,15 @@ open class WebGpuViewer(
     val general: GeneralSettings
         get() = settingsViewModel.general.value
 
+    private val sidePadding = settingsViewModel.viewerSidePadding
+
     val imageZoomType: ZoomStartPosition
         get() = paged.page.zoomStart.position(
             auto = if (isReversed) ZoomStartPosition.RIGHT else ZoomStartPosition.LEFT,
         )
 
-    // Read from the render and decode threads, via the prevChapter/nextChapter getters.
-    @Volatile
-    var viewerChapters: ViewerChapters? = null
+    // Read from the render and decode threads, via the prevChapter/nextChapter getters, and by the transition pages
+    var viewerChapters: ViewerChapters? by mutableStateOf(null)
 
     val pages: List<ReaderPage>? get() = (currentPage as? ViewerReaderPage)?.page?.chapter?.pages
 
@@ -552,10 +558,13 @@ open class WebGpuViewer(
         override var imagePage: ImagePage = TransitionPage(this@WebGpuViewer, prevChapter, nextChapter)
 
         override val prev: ViewerPage?
-            get() = prevChapter?.pages?.lastOrNull()?.let { getPage(it, currentPage) }
+            get() = prevChapter?.takeIf(::isShown)?.pages?.lastOrNull()?.let { getPage(it, currentPage) }
 
         override val next: ViewerPage?
-            get() = nextChapter?.pages?.firstOrNull()?.let { getPage(it, currentPage) }
+            get() = nextChapter?.takeIf(::isShown)?.pages?.firstOrNull()?.let { getPage(it, currentPage) }
+
+        /** A long strip ends with its chapter, so a long scroll can't run into another. */
+        private fun isShown(chapter: ReaderChapter) = !isContinuous || chapter == viewerChapters?.currChapter
     }
 
     inner class ViewerReaderPage(val page: ReaderPage) : ViewerPage() {
@@ -631,7 +640,7 @@ open class WebGpuViewer(
                         preloadChapterThenRetry(prevChapter)
                     }
 
-                    if (general.alwaysShowChapterTransition) {
+                    if (isContinuous || general.alwaysShowChapterTransition) {
                         getPage(prevChapter, page.chapter, currentPage)
                     } else {
                         prevChapter.pages?.lastOrNull()?.let { getPage(it, currentPage) }
@@ -648,7 +657,7 @@ open class WebGpuViewer(
                         preloadChapterThenRetry(nextChapter)
                     }
 
-                    if (general.alwaysShowChapterTransition) {
+                    if (isContinuous || general.alwaysShowChapterTransition) {
                         getPage(page.chapter, nextChapter, currentPage)
                     } else {
                         nextChapter.pages?.firstOrNull()?.let { getPage(it, currentPage) }
@@ -795,6 +804,56 @@ open class WebGpuViewer(
         return spread
     }
 
+    /** The share of the screen's width left between the side paddings. */
+    private fun unpaddedWidth(): Float {
+        val padding = with(activity.resources.configuration) {
+            sidePadding.value.percentFor(screenWidthDp, screenHeightDp)
+        }
+        return 1f - 2 * padding / 100f
+    }
+
+    private data class SpreadSize(val screenWidth: Int, val screenHeight: Int, val width: Int, val height: Int)
+
+    private val paddedSpreads = Collections.synchronizedMap(WeakHashMap<ImagePage, SpreadSize>())
+
+    /**
+     * Fits [page] between the side paddings in dual page mode, where the library works out the fit by itself.
+     * Done again only once the page or the screen has another size, as this runs for every frame.
+     */
+    private fun padSpread(page: ImagePage) {
+        val unpadded = unpaddedWidth()
+        if (unpadded == 1f || page !is ImagePage.ImageSingle || !isDualPageMode()) return
+
+        val screenWidth = viewerState.width
+        if (screenWidth <= 0 || viewerState.height <= 0) return
+
+        // Each side of a spread fits its own half of the screen
+        val widestFit = if (page is ImagePage.ImageSpread) {
+            val sideWidth = listOf(page.left, page.right)
+                .maxOf { (it as? ImagePage.ImageSingle)?.width ?: 0 }
+            if (sideWidth <= 0) return
+            screenWidth * unpadded / 2 / sideWidth
+        } else {
+            if (page.trimWidth <= 0) return
+            screenWidth * unpadded / page.trimWidth
+        }
+
+        val size = SpreadSize(screenWidth, viewerState.height, page.trimWidth, page.trimHeight)
+        if (paddedSpreads.put(page, size) == size) return
+
+        page.parent = viewerState
+        val wasHome = page.atHome
+        page.homeScale = -1f
+        page.minScale = 0f
+        page.homeScale = min(page.homeScale, widestFit)
+        page.minScale = min(page.minScale, page.homeScale)
+        if (wasHome) {
+            page.scale = page.homeScale
+            page.x = page.homeX
+            page.y = page.homeY
+        }
+    }
+
     init {
         viewerState.apply {
             fetchPage = fetch@{ index ->
@@ -802,7 +861,7 @@ open class WebGpuViewer(
 
                 // For index 0, return the current spread
                 if (index == 0) {
-                    return@fetch buildSpreadPage(getSpreadAnchor(current))
+                    return@fetch buildSpreadPage(getSpreadAnchor(current)).also(::padSpread)
                 }
 
                 // Navigate by spreads from current
@@ -812,7 +871,7 @@ open class WebGpuViewer(
                     page = nextPage(page, step) ?: return@fetch null
                 }
 
-                return@fetch buildSpreadPage(page)
+                return@fetch buildSpreadPage(page).also(::padSpread)
             }
 
             onTap = { offset ->
@@ -820,15 +879,18 @@ open class WebGpuViewer(
             }
 
             onLongTap = { _ ->
-                if (activity.viewModel.state.value.menuVisible || general.longTapEnabled) {
-                    (currentPage as? ViewerReaderPage)?.let { activity.onPageLongTap(it.page) }
-                }
+                activity.onLongTap((currentPage as? ViewerReaderPage)?.page)
             }
         }
 
         // The pages are made with all of these, applied at first only from the WebGPU paged ones every mode reads
         settingsViewModel.general.collectChanges(scope) { old, new ->
             if (old != null && old.theme != new.theme) {
+                onPageSettingsChanged()
+            }
+        }
+        sidePadding.collectChanges(scope) { old, _ ->
+            if (old != null) {
                 onPageSettingsChanged()
             }
         }
@@ -917,7 +979,8 @@ open class WebGpuViewer(
 
             (this as? ImageViewerContinuousState)?.let {
                 backgroundColor = readerBackgroundColor()
-                homeScale = webgpuLongStrip.page.continuousMinWidth / 100f
+                homeScale = webgpuLongStrip.page.continuousMinWidth / 100f *
+                    unpaddedWidth()
                 scale = homeScale
                 cropBorders = this@WebGpuViewer.cropBorders
                 minScale = if (longStrip.zoomOutDisabled) 0f else 0.1f
@@ -1704,7 +1767,9 @@ open class WebGpuViewer(
 
     private fun applyFitModeAnchor(page: ImagePage.ImageSingle) {
         val scaleType = paged.page.imageScaleType
+        val unpadded = unpaddedWidth()
         if (
+            unpadded == 1f &&
             scaleType != ReaderPreferences.ScaleType.FIT_WIDTH &&
             scaleType != ReaderPreferences.ScaleType.FIT_HEIGHT &&
             scaleType != ReaderPreferences.ScaleType.ORIGINAL_SIZE
@@ -1723,17 +1788,16 @@ open class WebGpuViewer(
         page.parent = viewerState
 
         page.homeScale = when (scaleType) {
-            ReaderPreferences.ScaleType.FIT_WIDTH -> screenW / w
+            ReaderPreferences.ScaleType.FIT_WIDTH -> screenW * unpadded / w
             ReaderPreferences.ScaleType.FIT_HEIGHT -> screenH / h
-            else -> 1f
+            ReaderPreferences.ScaleType.ORIGINAL_SIZE -> 1f
+            else -> min(screenW * unpadded / w, screenH / h)
         }.coerceAtLeast(0.01f)
 
         page.scale = page.homeScale
 
-        if (scaleType == ReaderPreferences.ScaleType.ORIGINAL_SIZE) {
-            if (page.homeScale < page.minScale) {
-                page.minScale = page.homeScale
-            }
+        if (page.homeScale < page.minScale) {
+            page.minScale = page.homeScale
         }
 
         val minX = page.minX(page.homeScale)
@@ -1857,7 +1921,11 @@ open class WebGpuViewer(
         this.viewerChapters = chapters
 
         // Only when nothing shows yet - re-setting chapters must not move the page.
-        val page = currentPage ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+        val shownPage = currentPage?.takeUnless {
+            // Reporting a page of the chapter a long strip has left would go back to it
+            isContinuous && it is ViewerReaderPage && it.page.chapter != chapters.currChapter
+        }
+        val page = shownPage ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
         val anchor = getSpreadAnchor(page)
         currentPage = anchor
         progressPage(anchor)?.let { activity.onPageSelected(it.page) }

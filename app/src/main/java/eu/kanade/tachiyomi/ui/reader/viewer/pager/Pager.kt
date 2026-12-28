@@ -36,11 +36,12 @@ open class Pager(
             return true
         }
 
-        override fun onLongTapConfirmed(ev: MotionEvent) {
-            val listener = longTapListener
-            if (listener != null && listener.invoke(ev)) {
+        override fun onLongTapConfirmed(ev: MotionEvent): Boolean {
+            val isHandled = longTapListener?.invoke(ev) == true
+            if (isHandled) {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
+            return isHandled
         }
     }
 

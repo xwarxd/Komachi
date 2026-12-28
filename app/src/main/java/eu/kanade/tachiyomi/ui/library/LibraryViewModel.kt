@@ -46,6 +46,10 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.gallery.interactor.GetGalleries
+import mihon.domain.gallery.interactor.GetMangaGalleries
+import mihon.domain.gallery.interactor.SetMangaGallery
+import mihon.domain.gallery.model.Gallery
 import mihon.domain.library.model.search.QueryNode
 import mihon.feature.library.matches
 import tachiyomi.core.common.preference.CheckboxState
@@ -92,6 +96,9 @@ class LibraryViewModel(
     private val setReadStatus: SetReadStatus,
     private val updateManga: UpdateManga,
     private val setMangaCategories: SetMangaCategories,
+    private val getGalleries: GetGalleries,
+    private val getMangaGalleries: GetMangaGalleries,
+    private val setMangaGallery: SetMangaGallery,
     private val preferences: BasePreferences,
     private val libraryPreferences: LibraryPreferences,
     private val coverCache: CoverCache,
@@ -135,6 +142,17 @@ class LibraryViewModel(
     }
         .distinctUntilChanged()
 
+    private val galleries = combine(
+        getGalleries.subscribe(),
+        libraryPreferences.activeGallery.changes(),
+    ) { galleries, activeId ->
+        Galleries(
+            all = galleries,
+            active = galleries.find { it.id == activeId } ?: galleries.find { it.id == Gallery.MAIN_ID },
+        )
+    }
+        .distinctUntilChanged()
+
     // Tracks are only used by tracker filters and the tracker score sort, and loading every track is slow on
     // large libraries
     private val tracks = combine(getCategories.subscribe(), getTrackingFiltersFlow()) { categories, trackingFilters ->
@@ -149,10 +167,15 @@ class LibraryViewModel(
     private val library = combine(
         searchQuery.debounce(0.25.seconds),
         getCategories.subscribe(),
-        getFavoritesFlow(),
+        combine(getFavoritesFlow(), getMangaGalleries.subscribe(), galleries, ::Triple),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
+    ) { searchQuery, allCategories, inGalleries, (tracksMap, trackingFilters), itemPreferences ->
+        val (allFavorites, galleryIds, galleries) = inGalleries
+        val activeGalleryId = galleries.active?.id ?: Gallery.MAIN_ID
+        val (favorites, favoritesElsewhere) = allFavorites
+            .partition { (galleryIds[it.id] ?: Gallery.MAIN_ID) == activeGalleryId }
+        val categories = allCategories.withoutThoseOf(favoritesElsewhere, favorites)
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = favorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
@@ -172,6 +195,7 @@ class LibraryViewModel(
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
+            galleries = galleries,
         )
     }
         .distinctUntilChanged()
@@ -286,6 +310,16 @@ class LibraryViewModel(
                 filterFnIntervalCustom(it) &&
                 filterFnTracking(it)
         }
+    }
+
+    /** Leaves out the categories only entries of other galleries use, which would show here as empty tabs. */
+    private fun List<Category>.withoutThoseOf(
+        elsewhere: List<LibraryItem>,
+        here: List<LibraryItem>,
+    ): List<Category> {
+        val usedElsewhere = elsewhere.flatMapTo(mutableSetOf()) { it.libraryManga.categories }
+        val usedHere = here.flatMapTo(mutableSetOf()) { it.libraryManga.categories }
+        return filter { it.id in usedHere || it.id !in usedElsewhere }
     }
 
     private fun List<LibraryItem>.applyGrouping(
@@ -725,7 +759,8 @@ class LibraryViewModel(
             val mangaList = selectedManga
 
             // Hide the default category because it has a different behavior than the ones from db.
-            val categories = state.value.displayedCategories.filter { it.id != 0L }
+            // The ones this gallery hides are included, since choosing one is how it comes to be used here.
+            val categories = getCategories.await().filterNot(Category::isSystemCategory)
 
             val mangaCategoryIds = mangaList.map { getCategoryIds(it) }
             val common = mangaCategoryIds.reduceOrNull { set1, set2 -> set1 intersect set2 }.orEmpty()
@@ -740,6 +775,26 @@ class LibraryViewModel(
                 }
 
             dialog.update { Dialog.ChangeCategory(mangaList, preselected) }
+        }
+    }
+
+    fun openSwitchGalleryDialog() {
+        dialog.update { Dialog.SwitchGallery }
+    }
+
+    fun openMoveToGalleryDialog() {
+        dialog.update { Dialog.MoveToGallery(selectedManga) }
+    }
+
+    fun switchGallery(galleryId: Long) {
+        clearSelection()
+        libraryPreferences.activeGallery.set(galleryId)
+        updateActiveCategoryIndex(0)
+    }
+
+    fun moveToGallery(mangaList: List<Manga>, galleryId: Long) {
+        appScope.launch {
+            setMangaGallery.await(mangaList.map { it.id }, galleryId)
         }
     }
 
@@ -759,7 +814,18 @@ class LibraryViewModel(
         ) : Dialog
 
         data class DeleteManga(val manga: List<Manga>) : Dialog
+
+        data object SwitchGallery : Dialog
+
+        data class MoveToGallery(val manga: List<Manga>) : Dialog
     }
+
+    /** [active] is null only until the galleries are loaded. */
+    @Immutable
+    data class Galleries(
+        val all: List<Gallery> = emptyList(),
+        val active: Gallery? = null,
+    )
 
     @Immutable
     private data class ItemPreferences(
@@ -786,6 +852,7 @@ class LibraryViewModel(
         val favorites: List<LibraryItem> = emptyList(),
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
+        val galleries: Galleries = Galleries(),
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }
@@ -839,11 +906,17 @@ class LibraryViewModel(
             defaultCategoryTitle: String,
             page: Int,
         ): LibraryToolbarTitle {
-            val category = displayedCategories.getOrNull(page) ?: return LibraryToolbarTitle(defaultTitle)
+            val galleryName = libraryData.galleries.active?.name?.ifEmpty { null }
+            val category = displayedCategories.getOrNull(page)
+                ?: return LibraryToolbarTitle(galleryName ?: defaultTitle)
             val categoryName = category.let {
                 if (it.isSystemCategory) defaultCategoryTitle else it.name
             }
-            val title = if (showCategoryTabs) defaultTitle else categoryName
+            val title = when {
+                showCategoryTabs -> galleryName ?: defaultTitle
+                galleryName != null -> "$galleryName • $categoryName"
+                else -> categoryName
+            }
             val count = when {
                 !showMangaCount -> null
                 !showCategoryTabs -> getItemCountForCategory(category)

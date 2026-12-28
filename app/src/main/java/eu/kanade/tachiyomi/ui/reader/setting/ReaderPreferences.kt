@@ -69,6 +69,8 @@ class ReaderPreferences(
         ReadingMode.RIGHT_TO_LEFT.flagValue,
     )
 
+    val detectLongStrip: Preference<Boolean> = preferenceStore.getBoolean("pref_detect_long_strip", true)
+
     val defaultOrientationType: Preference<Int> = preferenceStore.getInt(
         "pref_default_orientation_type_key",
         ReaderOrientation.FREE.flagValue,
@@ -96,9 +98,17 @@ class ReaderPreferences(
 
     val landscapeZoom: Preference<Boolean> = preferenceStore.getBoolean("landscape_zoom", true)
 
-    val cropBordersWebtoon: Preference<Boolean> = preferenceStore.getBoolean("crop_borders_webtoon", false)
+    /** Percentages of the width left clear at each side of a page. */
+    val sidePaddings: Map<ReadingMode, SidePaddingPreferences> = (ReadingMode.entries - ReadingMode.DEFAULT)
+        .associateWith {
+            val mode = it.name.lowercase()
+            SidePaddingPreferences(
+                portrait = preferenceStore.getInt("side_padding_portrait_$mode", SIDE_PADDING_MIN),
+                landscape = preferenceStore.getInt("side_padding_landscape_$mode", SIDE_PADDING_MIN),
+            )
+        }
 
-    val webtoonSidePadding: Preference<Int> = preferenceStore.getInt("webtoon_side_padding", WEBTOON_PADDING_MIN)
+    val cropBordersWebtoon: Preference<Boolean> = preferenceStore.getBoolean("crop_borders_webtoon", false)
 
     val readerHideThreshold: Preference<ReaderHideThreshold> = preferenceStore.getEnum(
         "reader_hide_threshold",
@@ -394,6 +404,8 @@ class ReaderPreferences(
         SHIFT(MR.strings.cutout_mode_shift),
     }
 
+    class SidePaddingPreferences(val portrait: Preference<Int>, val landscape: Preference<Int>)
+
     enum class DualPageView(val titleRes: StringResource) {
         NEVER(MR.strings.dual_page_view_never),
         ALWAYS(MR.strings.dual_page_view_always),
@@ -401,8 +413,8 @@ class ReaderPreferences(
     }
 
     companion object {
-        const val WEBTOON_PADDING_MIN = 0
-        const val WEBTOON_PADDING_MAX = 25
+        const val SIDE_PADDING_MIN = 0
+        const val SIDE_PADDING_MAX = 25
 
         const val MILLI_CONVERSION = 100
 

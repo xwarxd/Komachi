@@ -35,6 +35,14 @@ data class NavigationSettings(
 }
 
 /**
+ * Percentages of the width a viewer leaves clear at each side of a page, by whether the screen is taller than wide.
+ */
+data class SidePadding(val portrait: Int, val landscape: Int) {
+
+    fun percentFor(width: Int, height: Int): Int = if (width > height) landscape else portrait
+}
+
+/**
  * Where a page starts zoomed for this setting, where [auto] is what automatic means for the viewer.
  */
 fun ReaderPreferences.ZoomStartType.position(auto: ZoomStartPosition): ZoomStartPosition {

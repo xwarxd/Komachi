@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -80,6 +81,20 @@ fun ChapterTransition(
             }
         }
     }
+}
+
+/** Tells how to leave a long strip's chapter, which scrolling doesn't. */
+@Composable
+fun ChapterSwipeHint(toNext: Boolean, modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(if (toNext) MR.strings.transition_swipe_next else MR.strings.transition_swipe_previous),
+        modifier = modifier
+            .secondaryItemAlpha()
+            .padding(top = VerticalSpacerSize),
+        color = MaterialTheme.colorScheme.onBackground,
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable

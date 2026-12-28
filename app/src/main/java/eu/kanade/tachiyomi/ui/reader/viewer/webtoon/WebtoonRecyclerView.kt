@@ -7,13 +7,17 @@ import android.content.res.Resources
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.animation.DecelerateInterpolator
 import androidx.core.animation.doOnEnd
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import eu.kanade.tachiyomi.ui.reader.viewer.FlingBooster
 import eu.kanade.tachiyomi.ui.reader.viewer.GestureDetectorWithLongTap
+import eu.kanade.tachiyomi.ui.reader.viewer.LONG_STRIP_LONG_TAP_RATIO
+import eu.kanade.tachiyomi.ui.reader.viewer.SidePadding
 import kotlin.math.abs
 
 /**
@@ -35,6 +39,8 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     private var firstVisibleItemPosition = 0
     private var lastVisibleItemPosition = 0
     private var currentScale = DEFAULT_RATE
+    val isZoomedIn: Boolean
+        get() = currentScale > DEFAULT_RATE
     var zoomOutDisabled = false
         set(value) {
             field = value
@@ -48,14 +54,16 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     private val listener = GestureListener()
     private val detector = Detector()
 
-    var sidePaddingPercent = 0
+    var sidePadding = SidePadding(portrait = 0, landscape = 0)
         set(value) {
             field = value
             x = getPositionX(x)
         }
 
     val sidePaddingPixels: Int
-        get() = (Resources.getSystem().displayMetrics.widthPixels * (sidePaddingPercent / 100f)).toInt()
+        get() = with(Resources.getSystem().displayMetrics) {
+            widthPixels * sidePadding.percentFor(widthPixels, heightPixels) / 100
+        }
 
     var doubleTapZoom = true
 
@@ -64,6 +72,34 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
     private var isManuallyScrolling = false
     private var tapDuringManualScroll = false
+
+    private val flingBooster = FlingBooster(
+        density = context.resources.displayMetrics.density,
+        touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+    )
+    private val flinger = WebtoonFlinger(this)
+    private val velocityTracker = VelocityTracker.obtain()
+    private var lastTouchTime = 0L
+
+    init {
+        onFlingListener = object : OnFlingListener() {
+            override fun onFling(velocityX: Int, velocityY: Int): Boolean {
+                if (velocityY == 0) return false
+                // The list's velocity is opposite to the finger's
+                val velocity = -flingBooster.onFling(getFingerVelocity(-velocityY.toFloat()), lastTouchTime)
+                if (velocity == 0f) stopScroll() else flinger.fling(velocity)
+                return true
+            }
+        }
+    }
+
+    /** Returns the finger's real velocity when the list has cut it down to its limit, or else the [measured] one. */
+    private fun getFingerVelocity(measured: Float): Float {
+        if (abs(measured) < maxFlingVelocity) return measured
+        velocityTracker.computeCurrentVelocity(1000)
+        val velocity = velocityTracker.yVelocity
+        return if (velocity * measured > 0 && abs(velocity) > abs(measured)) velocity else measured
+    }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         halfWidth = MeasureSpec.getSize(widthSpec) / 2
@@ -74,6 +110,24 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         }
         super.onMeasure(widthSpec, heightSpec)
         x = getPositionX(x)
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        lastTouchTime = e.eventTime
+        // Before the list itself, which stops its fling once touched
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                flingBooster.onDown(e.y, e.eventTime, abs(flinger.speed))
+                velocityTracker.clear()
+            }
+            MotionEvent.ACTION_MOVE -> flingBooster.onMove(e.y, e.eventTime)
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                flingBooster.cancel()
+                velocityTracker.clear()
+            }
+        }
+        velocityTracker.addMovement(e)
+        return super.dispatchTouchEvent(e)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -87,6 +141,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
     override fun onScrolled(dx: Int, dy: Int) {
         super.onScrolled(dx, dy)
+        flinger.onScrolled(dy)
         val layoutManager = layoutManager
         lastVisibleItemPosition =
             (layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
@@ -104,6 +159,14 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         if (state == SCROLL_STATE_IDLE) {
             isManuallyScrolling = false
         }
+        if (state != SCROLL_STATE_SETTLING) {
+            flinger.stop()
+        }
+    }
+
+    override fun smoothScrollBy(dx: Int, dy: Int) {
+        flinger.stop()
+        super.smoothScrollBy(dx, dy)
     }
 
     private fun getPositionX(positionX: Float): Float {
@@ -272,14 +335,20 @@ class WebtoonRecyclerView @JvmOverloads constructor(
             }
         }
 
-        override fun onLongTapConfirmed(ev: MotionEvent) {
-            if (longTapListener?.invoke(ev) == true) {
+        override fun onLongTapConfirmed(ev: MotionEvent): Boolean {
+            val isHandled = longTapListener?.invoke(ev) == true
+            if (isHandled) {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
+            return isHandled
         }
     }
 
-    inner class Detector : GestureDetectorWithLongTap(context, listener) {
+    inner class Detector : GestureDetectorWithLongTap(
+        context = context,
+        listener = listener,
+        longTapTime = (ViewConfiguration.getLongPressTimeout() * LONG_STRIP_LONG_TAP_RATIO).toLong(),
+    ) {
 
         private var scrollPointerId = 0
         private var downX = 0

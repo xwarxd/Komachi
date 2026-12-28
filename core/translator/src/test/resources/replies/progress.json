@@ -1,0 +1,16 @@
+{
+  "cur": 2,
+  "total": 2,
+  "msg": "Detection done",
+  "log": [
+    "Found 2 image(s) in 1 source(s)",
+    "Loading detector comic-speech-bubble-detector.onnx (CPU, 8 threads)...",
+    "Detector classes: {0: \"text_bubble\", 1: \"text_free\"} -> using [0]",
+    "Loading detector yolov8m-seg-speech-bubble.onnx (CPU, 8 threads)...",
+    "Detector classes: {0: \"speech bubble\"}",
+    "  Test_ç¬¬1è©±/0001.png: 3 bubble(s)",
+    "  Test_ç¬¬1è©±/0002.png: 1 bubble(s)",
+    "Detection took 6.8 s for 2 page(s)",
+    "Detected 4 bubble(s) on 2 page(s); packed into 1 sheet(s) in /data/files/projects/Test_ç¬¬1è©±-20261225-020444/sheets"
+  ]
+}

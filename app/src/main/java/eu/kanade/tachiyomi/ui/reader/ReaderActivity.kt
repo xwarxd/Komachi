@@ -66,6 +66,8 @@ import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -113,11 +115,14 @@ import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -126,6 +131,8 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
+import mihon.feature.translation.TranslationManager
+import mihon.feature.translation.ui.ChapterTranslationSheet
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -133,6 +140,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class ReaderActivity : BaseActivity() {
@@ -152,6 +160,8 @@ class ReaderActivity : BaseActivity() {
     @Inject private lateinit var readerPreferences: ReaderPreferences
 
     @Inject private lateinit var preferences: BasePreferences
+
+    @Inject private lateinit var translationManager: TranslationManager
 
     val viewModel by viewModels<ReaderViewModel> { graph.viewModelFactory }
     val settingsViewModel by viewModels<ReaderSettingsViewModel> {
@@ -311,7 +321,13 @@ class ReaderActivity : BaseActivity() {
                 AppBars(state = state)
             }
 
-            if (state.isLoadingAdjacentChapter) {
+            // A preloaded chapter opens at once, without the dialog flashing up
+            var isLoadingSlowly by remember(state.isLoadingAdjacentChapter) { mutableStateOf(false) }
+            LaunchedEffect(state.isLoadingAdjacentChapter) {
+                delay(LOADING_DIALOG_DELAY)
+                isLoadingSlowly = state.isLoadingAdjacentChapter
+            }
+            if (isLoadingSlowly) {
                 AlertDialog(
                     onDismissRequest = {},
                     confirmButton = {},
@@ -359,6 +375,17 @@ class ReaderActivity : BaseActivity() {
                         },
                     )
                 }
+                is ReaderViewModel.Dialog.Translation -> {
+                    val manga = state.manga
+                    val chapter = state.currentChapter?.chapter
+                    if (manga != null && chapter != null) {
+                        ChapterTranslationSheet(
+                            manga = manga,
+                            chapter = chapter,
+                            onDismissRequest = onDismissRequest,
+                        )
+                    }
+                }
                 is ReaderViewModel.Dialog.PageActions -> {
                     ReaderPageActionsDialog(
                         onDismissRequest = onDismissRequest,
@@ -405,9 +432,9 @@ class ReaderActivity : BaseActivity() {
             .launchIn(lifecycleScope)
 
         viewModel.state
-            .map { it.manga }
+            .filter { it.manga != null }
+            .map { it.manga to it.viewerGeneration }
             .distinctUntilChanged()
-            .filterNotNull()
             .onEach { updateViewer() }
             .launchIn(lifecycleScope)
 
@@ -416,6 +443,12 @@ class ReaderActivity : BaseActivity() {
             .distinctUntilChanged()
             .filterNotNull()
             .onEach(::setChapters)
+            .launchIn(lifecycleScope)
+
+        translationManager.messages
+            // While something else is on top it shows these, or a notification does
+            .flowWithLifecycle(lifecycle, Lifecycle.State.RESUMED)
+            .onEach { toast(it.text, Toast.LENGTH_LONG) }
             .launchIn(lifecycleScope)
 
         viewModel.eventFlow
@@ -667,7 +700,8 @@ class ReaderActivity : BaseActivity() {
     fun onViewerTap(pos: Offset) {
         val action = settingsViewModel.navigation.value?.getAction(pos) ?: Action.MENU
         when (action) {
-            Action.MENU -> toggleMenu()
+            // A tap still closes it
+            Action.MENU -> if (viewModel.state.value.menuVisible || !opensMenuOnLongTap()) toggleMenu()
             Action.FORWARD -> viewer?.moveForward()
             Action.BACKWARD -> viewer?.moveBackward()
         }
@@ -701,6 +735,8 @@ class ReaderActivity : BaseActivity() {
             onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
             onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
             onShare = ::shareChapter.takeIf { isHttpSource },
+            onTranslate = viewModel::openTranslationDialog,
+            onClickPageActions = viewModel::openPageDialogFromMenu.takeIf { !isPagerType },
 
             chapterNavigatorType = if (!verticalNavigator) {
                 if (readingMode == ReadingMode.RIGHT_TO_LEFT) {
@@ -879,24 +915,27 @@ class ReaderActivity : BaseActivity() {
 
     /**
      * Tells the presenter to load the next chapter and mark it as active. The progress dialog
-     * should be automatically shown.
+     * should be automatically shown. Returns whether it loaded.
      */
-    private fun loadNextChapter() {
-        lifecycleScope.launch {
-            viewModel.loadNextChapter()
-            moveToPageIndex(0)
-        }
+    @IgnorableReturnValue
+    fun loadNextChapter(): Deferred<Boolean> = lifecycleScope.async {
+        viewModel.loadNextChapter().also { if (it) moveToPageIndex(0) }
     }
 
     /**
      * Tells the presenter to load the previous chapter and mark it as active. The progress dialog
-     * should be automatically shown.
+     * should be automatically shown. It opens at its first page, or at its end if [atEnd]. Returns whether it loaded.
      */
-    private fun loadPreviousChapter() {
-        lifecycleScope.launch {
-            viewModel.loadPreviousChapter()
-            moveToPageIndex(0)
+    @IgnorableReturnValue
+    fun loadPreviousChapter(atEnd: Boolean = false): Deferred<Boolean> = lifecycleScope.async {
+        val isLoaded = viewModel.loadPreviousChapter()
+        val chapter = viewModel.state.value.currentChapter
+        when {
+            !isLoaded -> {}
+            atEnd && chapter != null -> viewer?.moveToEnd(chapter)
+            else -> moveToPageIndex(0)
         }
+        isLoaded
     }
 
     /**
@@ -908,12 +947,27 @@ class ReaderActivity : BaseActivity() {
     }
 
     /**
-     * Called from the viewer whenever a [page] is long clicked. A bottom sheet with a list of
-     * actions to perform is shown.
+     * Called from the viewer whenever it's long clicked, on a [page] unless there's none there. Shows the menu in a
+     * long strip, and a bottom sheet with a list of actions for the page otherwise. Returns whether it did anything.
      */
-    fun onPageLongTap(page: ReaderPage) {
+    @IgnorableReturnValue
+    fun onLongTap(page: ReaderPage?): Boolean {
+        val menuVisible = viewModel.state.value.menuVisible
+        if (!menuVisible && opensMenuOnLongTap()) {
+            viewModel.setPressedPage(page)
+            showMenu()
+            return true
+        }
+        if (page == null || !(menuVisible || settingsViewModel.general.value.longTapEnabled)) return false
         viewModel.openPageDialog(page)
+        return true
     }
+
+    /**
+     * Whether the menu waits for a long tap, as a tap is easily made by accident while scrolling a long strip.
+     */
+    private fun opensMenuOnLongTap(): Boolean =
+        settingsViewModel.general.value.longTapEnabled && !ReadingMode.isPagerType(viewModel.getMangaReadingMode())
 
     /**
      * Called from the viewer when the given [chapter] should be preloaded. It should be called when
@@ -1050,3 +1104,5 @@ private fun viewerColorFilter(grayscale: Boolean, invertedColors: Boolean): Colo
 }
 
 private const val NANOS_PER_SECOND = 1_000_000_000f
+
+private val LOADING_DIALOG_DELAY = 500.milliseconds

@@ -22,15 +22,13 @@ import androidx.annotation.StyleRes
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.os.postDelayed
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import coil3.asDrawable
 import coil3.dispose
 import coil3.imageLoader
 import coil3.request.CachePolicy
-import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import coil3.size.Precision
-import coil3.size.ViewSizeResolver
 import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.EASE_IN_OUT_QUAD
@@ -38,8 +36,6 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.EASE_OUT_QU
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.SCALE_TYPE_CENTER_INSIDE
 import com.github.chrisbanes.photoview.PhotoView
 import eu.kanade.tachiyomi.data.coil.ImageDecoder
-import eu.kanade.tachiyomi.data.coil.cropBorders
-import eu.kanade.tachiyomi.data.coil.webtoonStrips
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonStripImageView
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.view.isVisibleOnScreen
@@ -87,8 +83,6 @@ open class ReaderPageImageView @JvmOverloads constructor(
         }
     }
 
-    private var stripRequest: Disposable? = null
-
     private var config: Config? = null
 
     var onImageLoaded: (() -> Unit)? = null
@@ -120,6 +114,22 @@ open class ReaderPageImageView @JvmOverloads constructor(
     @CallSuper
     open fun onViewClicked() {
         onViewClicked?.invoke()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applySidePadding()
+    }
+
+    /**
+     * Pads the image view rather than this one, so only the page's fit leaves the sides clear: zooming in still
+     * uses the whole width, and so do taps.
+     */
+    private fun applySidePadding() {
+        if (isWebtoon) return
+        val sidePadding = config?.sidePadding ?: return
+        val padding = width * sidePadding.percentFor(width, height) / 100
+        pageView?.updatePadding(left = padding, right = padding)
     }
 
     /** Zooms by [factor], keeping the image point at [x], [y] of this view in place. */
@@ -200,9 +210,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
         this.config = config
         if (drawable is Animatable) {
             prepareAnimatedImageView()
+            applySidePadding()
             setAnimatedImage(drawable, config)
         } else {
             prepareNonAnimatedImageView()
+            applySidePadding()
             setNonAnimatedImage(drawable, config)
         }
     }
@@ -211,19 +223,26 @@ open class ReaderPageImageView @JvmOverloads constructor(
         this.config = config
         if (isAnimated) {
             prepareAnimatedImageView()
+            applySidePadding()
             setAnimatedImage(source, config)
-        } else if (isWebtoon) {
-            prepareStripImageView()
-            setStripImage(source, config)
         } else {
             prepareNonAnimatedImageView()
+            applySidePadding()
             setNonAnimatedImage(source, config)
         }
     }
 
+    /** Shows a page of a long strip, which has to stay whole until this is recycled. */
+    fun setStrips(image: ImageDecoder.StripsImage) {
+        prepareStripImageView()
+        (pageView as? WebtoonStripImageView)?.apply {
+            setImage(image)
+            isVisible = true
+        }
+        onImageLoaded()
+    }
+
     fun recycle() {
-        stripRequest?.dispose()
-        stripRequest = null
         pageView?.let {
             when (it) {
                 is SubsamplingScaleImageView -> it.recycle()
@@ -373,43 +392,6 @@ open class ReaderPageImageView @JvmOverloads constructor(
         applyPageColorFilter()
     }
 
-    private fun setStripImage(data: BufferedSource, config: Config) {
-        val view = pageView as? WebtoonStripImageView ?: return
-        view.onReload = { requestStrips(view, data, config, isReload = true) }
-        requestStrips(view, data, config, isReload = false)
-    }
-
-    private fun requestStrips(view: WebtoonStripImageView, data: BufferedSource, config: Config, isReload: Boolean) {
-        // A recycled view is reused for another page, where a request still running for the old one must not land
-        stripRequest?.dispose()
-        stripRequest = ImageRequest.Builder(context)
-            // Peeking leaves the data whole for decoding again after the strips were freed off screen
-            .data(data.peek())
-            .memoryCachePolicy(CachePolicy.DISABLED)
-            .diskCachePolicy(CachePolicy.DISABLED)
-            .target(
-                onSuccess = { result ->
-                    view.setImage(result as ImageDecoder.StripsImage)
-                    if (!isReload) {
-                        view.isVisible = true
-                        onImageLoaded()
-                    }
-                },
-            )
-            .listener(
-                onError = { _, result ->
-                    onImageLoadError(result.throwable)
-                },
-            )
-            .size(ViewSizeResolver(this))
-            .precision(Precision.INEXACT)
-            .cropBorders(config.cropBorders)
-            .webtoonStrips(true)
-            .crossfade(false)
-            .build()
-            .let(context.imageLoader::enqueue)
-    }
-
     private fun prepareAnimatedImageView() {
         if (pageView is AppCompatImageView) return
         removeView(pageView)
@@ -487,7 +469,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     /**
-     * All of the config except [zoomDuration] will only be used for non-animated image.
+     * All of the config except [zoomDuration] and [sidePadding] will only be used for non-animated image.
      */
     data class Config(
         val zoomDuration: Int,
@@ -495,6 +477,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
         val cropBorders: Boolean = false,
         val zoomStartPosition: ZoomStartPosition = ZoomStartPosition.CENTER,
         val landscapeZoom: Boolean = false,
+        val sidePadding: SidePadding? = null,
     )
 
     enum class ZoomStartPosition {

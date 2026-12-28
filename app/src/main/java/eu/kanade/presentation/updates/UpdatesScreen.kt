@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.util.fastAll
@@ -59,7 +60,7 @@ fun UpdateScreen(
     onMultiBookmarkClicked: (List<UpdatesItem>, bookmark: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<UpdatesItem>, read: Boolean) -> Unit,
     onMultiDeleteClicked: (List<UpdatesItem>) -> Unit,
-    onUpdateSelected: (UpdatesItem, Boolean, Boolean) -> Unit,
+    onUpdateSelected: (List<UpdatesItem>, Boolean, Boolean) -> Unit,
     onOpenChapter: (UpdatesItem) -> Unit,
     onFilterClicked: () -> Unit,
     hasActiveFilters: Boolean,
@@ -69,6 +70,7 @@ fun UpdateScreen(
     }
 
     val scope = rememberCoroutineScope()
+    var expandedGroups by rememberSaveable { mutableStateOf(emptySet<String>()) }
 
     Scaffold(
         topBar = { scrollBehavior ->
@@ -137,8 +139,16 @@ fun UpdateScreen(
                             updatesLastUpdatedItem(lastUpdated)
 
                             updatesUiItems(
-                                uiModels = state.getUiModel(),
+                                uiModels = state.getUiModel(expandedGroups),
+                                expandedGroups = expandedGroups,
                                 selectionMode = state.selectionMode,
+                                onToggleGroup = { key ->
+                                    expandedGroups = if (key in expandedGroups) {
+                                        expandedGroups - key
+                                    } else {
+                                        expandedGroups + key
+                                    }
+                                },
                                 onUpdateSelected = onUpdateSelected,
                                 onClickCover = onClickCover,
                                 onClickUpdate = onOpenChapter,
@@ -249,5 +259,11 @@ private fun UpdatesBottomBar(
 
 sealed interface UpdatesUiModel {
     data class Header(val date: LocalDate) : UpdatesUiModel
-    data class Item(val item: UpdatesItem) : UpdatesUiModel
+
+    /** Stands for all [items], chapters of the same manga fetched on the same [date]. */
+    data class Group(val date: LocalDate, val items: List<UpdatesItem>) : UpdatesUiModel {
+        val key = "updatesGroup-${items.first().update.mangaId}-$date"
+    }
+
+    data class Item(val item: UpdatesItem, val isInGroup: Boolean = false) : UpdatesUiModel
 }

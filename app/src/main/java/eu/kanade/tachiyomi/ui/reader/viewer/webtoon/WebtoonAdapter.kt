@@ -31,12 +31,11 @@ class WebtoonAdapter(
     private var readerThemedContext = viewer.activity.createReaderThemeContext()
 
     /**
-     * Updates this adapter with the given [chapters]. It handles setting a few pages of the
-     * next/previous chapter to allow seamless transitions.
+     * Updates this adapter with the given [chapters].
      */
-    fun setChapters(chapters: ViewerChapters, forceTransition: Boolean) {
+    fun setChapters(chapters: ViewerChapters) {
         val oldItems = items
-        webtoonItems.setChapters(chapters, forceTransition)
+        webtoonItems.setChapters(chapters)
         DiffUtil.calculateDiff(Callback(oldItems, items)).dispatchUpdatesTo(this)
     }
 
@@ -123,7 +122,8 @@ class WebtoonAdapter(
          * Returns true if the contents of the items are the same.
          */
         override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
-            return true
+            // A transition equals the one in the other direction, which reads differently
+            return oldItems[oldItemPosition].javaClass == newItems[newItemPosition].javaClass
         }
 
         /**

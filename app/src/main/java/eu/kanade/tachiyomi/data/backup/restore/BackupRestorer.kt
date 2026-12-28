@@ -9,11 +9,13 @@ import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
+import eu.kanade.tachiyomi.data.backup.models.BackupGallery
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.ExtensionStoreRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.GalleriesRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.download.DownloadCache
@@ -48,6 +50,7 @@ class BackupRestorer(
     private val context: Context,
     private val downloadCache: DownloadCache,
     private val categoriesRestorer: CategoriesRestorer,
+    private val galleriesRestorer: GalleriesRestorer,
     private val preferenceRestorer: PreferenceRestorer,
     private val extensionStoreRestorer: ExtensionStoreRestorer,
     private val mangaRestorer: MangaRestorer,
@@ -123,7 +126,7 @@ class BackupRestorer(
 
         coroutineScope {
             val restoreCategoriesJob = if (options.categories) {
-                restoreCategories(backup.backupCategories)
+                restoreCategories(backup.backupCategories, backup.backupGalleries)
             } else {
                 null
             }
@@ -141,6 +144,7 @@ class BackupRestorer(
                 restoreManga(
                     uri,
                     if (options.categories) backup.backupCategories else emptyList(),
+                    if (options.categories) backup.backupGalleries else emptyList(),
                     restoreCategoriesJob,
                 )
             }
@@ -162,9 +166,13 @@ class BackupRestorer(
             .forEach { stubSourceRepository.upsertStubSource(it.sourceId, language = it.language, name = it.name) }
     }
 
-    private fun CoroutineScope.restoreCategories(backupCategories: List<BackupCategory>) = launch {
+    private fun CoroutineScope.restoreCategories(
+        backupCategories: List<BackupCategory>,
+        backupGalleries: List<BackupGallery>,
+    ) = launch {
         ensureActive()
         categoriesRestorer(backupCategories)
+        galleriesRestorer(backupGalleries)
 
         val progress = restoreProgress.incrementAndFetch()
         notifier.showRestoreProgress(
@@ -179,6 +187,7 @@ class BackupRestorer(
     private fun CoroutineScope.restoreManga(
         uri: Uri,
         backupCategories: List<BackupCategory>,
+        backupGalleries: List<BackupGallery>,
         categoriesRestoreJob: Job?,
     ) = launch {
         categoriesRestoreJob?.join()
@@ -188,7 +197,7 @@ class BackupRestorer(
             .collect { chunk ->
                 val restoredAsBatch = try {
                     ensureActive()
-                    mangaRestorer.restore(chunk, backupCategories)
+                    mangaRestorer.restore(chunk, backupCategories, backupGalleries)
                     true
                 } catch (e: Exception) {
                     ensureActive()
@@ -203,7 +212,7 @@ class BackupRestorer(
                         ensureActive()
 
                         try {
-                            mangaRestorer.restore(listOf(it), backupCategories)
+                            mangaRestorer.restore(listOf(it), backupCategories, backupGalleries)
                         } catch (e: Exception) {
                             ensureActive()
                             val sourceName = sourceMapping[it.source] ?: it.source.toString()

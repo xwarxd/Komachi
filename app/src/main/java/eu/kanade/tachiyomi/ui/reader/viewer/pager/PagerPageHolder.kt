@@ -167,6 +167,7 @@ class PagerPageHolder(
                         cropBorders = viewer.paged.page.cropBorders,
                         zoomStartPosition = viewer.imageZoomType,
                         landscapeZoom = viewer.paged.page.landscapeZoom,
+                        sidePadding = viewer.sidePadding,
                     ),
                 )
                 if (!isAnimated) {

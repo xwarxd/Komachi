@@ -14,6 +14,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.requireView
 import androidx.compose.ui.unit.IntSize
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import kotlin.math.pow
@@ -43,6 +44,13 @@ interface Viewer {
      * Tells this viewer to move to the given [page].
      */
     fun moveToPage(page: ReaderPage)
+
+    /**
+     * Tells this viewer to move to the end of the given [chapter], once there's something to show.
+     */
+    suspend fun moveToEnd(chapter: ReaderChapter) {
+        chapter.pages?.lastOrNull()?.let(::moveToPage)
+    }
 
     /**
      * Moves forward through the pages.

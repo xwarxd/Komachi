@@ -16,7 +16,6 @@ data class SimpleLongStripSettings(
      * What the pages are made with, so a change remakes them.
      */
     data class Page(
-        val sidePadding: Int,
         override val dualPageSplit: Boolean,
         override val dualPageInvert: Boolean,
         override val dualPageRotateToFit: Boolean,

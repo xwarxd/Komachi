@@ -8,23 +8,21 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
+import eu.kanade.tachiyomi.data.coil.ImageDecoder
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
-import eu.kanade.tachiyomi.ui.reader.viewer.processStripImage
 import eu.kanade.tachiyomi.util.system.dpToPx
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import okio.Buffer
-import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 
 /**
@@ -73,6 +71,11 @@ class WebtoonPageHolder(
      */
     private var loadJob: Job? = null
 
+    /**
+     * Image of the page, kept by the viewer's cache while it's shown.
+     */
+    private var image: ImageDecoder.StripsImage? = null
+
     init {
         refreshLayoutParams()
 
@@ -88,8 +91,15 @@ class WebtoonPageHolder(
         this.page = page
         frame.pageColorFilter = viewer.pageColorFilter
         loadJob?.cancel()
-        loadJob = scope.launch { loadPageAndProcessStatus() }
+        hideImage()
         refreshLayoutParams()
+        // Already decoded, so it takes its full height at once
+        val image = viewer.pageCache.get(page)
+        if (image != null) {
+            showImage(image)
+        } else {
+            loadJob = scope.launch { loadPageAndProcessStatus() }
+        }
     }
 
     private fun refreshLayoutParams() {
@@ -112,6 +122,7 @@ class WebtoonPageHolder(
 
         removeErrorLayout()
         frame.recycle()
+        hideImage()
         progressIndicator.setProgress(0)
         progressContainer.isVisible = true
     }
@@ -180,20 +191,17 @@ class WebtoonPageHolder(
     private suspend fun setImage() {
         progressIndicator.setProgress(0)
 
-        val streamFn = page?.stream ?: return
+        val page = page ?: return
 
         try {
-            val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
-            // Splitting and merging decode the image, which is CPU work
-            val (source, isAnimated) = withContext(Dispatchers.Default) {
-                val source = viewer.simpleLongStrip.page.processStripImage(buffer)
-                val isAnimated = ImageUtil.isAnimatedAndSupported(source)
-                Pair(source, isAnimated)
-            }
-            withContext(Dispatchers.Main) {
+            val image = viewer.pageCache.load(page)
+            if (image != null) {
+                showImage(image)
+                viewer.onPageShown()
+            } else {
                 frame.setImage(
-                    source,
-                    isAnimated,
+                    viewer.readPage(page) ?: return,
+                    isAnimated = true,
                     ReaderPageImageView.Config(
                         zoomDuration = viewer.general.doubleTapAnimDuration,
                         minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
@@ -202,12 +210,32 @@ class WebtoonPageHolder(
                 )
                 removeErrorLayout()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
-            withContext(Dispatchers.Main) {
-                setError(e)
-            }
+            setError(e)
         }
+    }
+
+    private fun showImage(image: ImageDecoder.StripsImage) {
+        val previous = this.image
+        this.image = image
+        viewer.pageCache.onShown(image)
+        frame.setStrips(image)
+        previous?.let(viewer.pageCache::onHidden)
+    }
+
+    /**
+     * Lets go of the image, once the view doesn't show it any more.
+     */
+    private fun hideImage() {
+        val image = image ?: return
+        this.image = null
+        frame.recycle()
+        // Without an image it's the only thing with a height
+        progressContainer.isVisible = true
+        viewer.pageCache.onHidden(image)
     }
 
     /**

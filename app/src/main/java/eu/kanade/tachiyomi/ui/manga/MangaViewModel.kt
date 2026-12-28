@@ -78,6 +78,11 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.feature.translation.ChapterKey
+import mihon.feature.translation.ChapterTranslation
+import mihon.feature.translation.ChapterTranslations
+import mihon.feature.translation.TranslationManager
+import mihon.feature.translation.isLettered
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
@@ -144,6 +149,8 @@ class MangaViewModel(
     private val sourceManager: SourceManager,
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
+    private val translationManager: TranslationManager,
+    private val chapterTranslations: ChapterTranslations,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -224,13 +231,14 @@ class MangaViewModel(
             .distinctUntilChanged(),
         downloadCache.changes.pausedWhileUnsubscribed(),
         downloadManager.queueState.pausedWhileUnsubscribed(),
-    ) { (manga, chapters), _, _ ->
+        chapterTranslations.translations,
+    ) { (manga, chapters), _, _, translations ->
         val source = sourceManager.getOrStub(manga.source)
         MangaAndChapters(
             manga = manga,
             source = source,
             sourceName = source.getNameForMangaInfo(sourcePreferences),
-            chapters = chapters.toChapterListItems(manga),
+            chapters = chapters.toChapterListItems(manga, translations),
         )
     }
 
@@ -307,6 +315,7 @@ class MangaViewModel(
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State.Loading)
 
     init {
+        viewModelScope.launch { chapterTranslations.load() }
         viewModelScope.launch(Dispatchers.Default) {
             downloadManager.statusFlow()
                 .filter { it.manga.id == mangaId }
@@ -593,7 +602,10 @@ class MangaViewModel(
         return downloadProgress[chapterId] ?: 0
     }
 
-    private fun List<Chapter>.toChapterListItems(manga: Manga): List<ChapterList.Item> {
+    private fun List<Chapter>.toChapterListItems(
+        manga: Manga,
+        translations: Map<ChapterKey, ChapterTranslation>,
+    ): List<ChapterList.Item> {
         val isLocal = manga.isLocal()
         val queuedDownloads = if (isLocal) emptyMap() else downloadManager.getQueuedDownloadsByChapterId()
         val downloadedChapterIds = if (isLocal) emptySet() else downloadManager.getDownloadedChapterIds(this, manga)
@@ -609,6 +621,7 @@ class MangaViewModel(
             ChapterList.Item(
                 chapter = chapter,
                 downloadState = downloadState,
+                translated = translations[ChapterKey(manga, chapter)]?.isLettered == true,
             )
         }
     }
@@ -844,6 +857,18 @@ class MangaViewModel(
     private suspend fun downloadChapters(chapters: List<Chapter>) {
         val manga = successState?.manga ?: return
         downloadManager.downloadChapters(manga, chapters)
+    }
+
+    val canTranslate: Boolean get() = translationManager.isSupported
+
+    /**
+     * Queues the chapters to be translated, in reading order.
+     */
+    fun translateChapters(chapters: List<Chapter>) {
+        val manga = successState?.manga ?: return
+        translationManager.translateChapters(manga, chapters.sortedWith(getChapterSort(manga, sortDescending = false)))
+        toggleAllSelection(false)
+        context.toast(MR.strings.translation_queued)
     }
 
     /**
@@ -1231,6 +1256,7 @@ sealed class ChapterList {
     data class Item(
         val chapter: Chapter,
         val downloadState: Download.State,
+        val translated: Boolean,
         val selected: Boolean = false,
     ) : ChapterList() {
         val id = chapter.id

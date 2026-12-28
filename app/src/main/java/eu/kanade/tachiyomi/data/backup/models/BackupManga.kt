@@ -71,6 +71,8 @@ class BackupManga(
     @ProtoNumber(125) var likes: Long? = null,
     @ProtoNumber(126) var followers: Long? = null,
     @ProtoNumber(127) var extraInfo: List<BackupExtraInfo> = emptyList(),
+    // Komachi values start here, far from the numbers Mihon may take next
+    @ProtoNumber(9000) var galleryOrder: Long? = null,
 ) {
     fun getMangaImpl(): Manga {
         return Manga.create().copy(

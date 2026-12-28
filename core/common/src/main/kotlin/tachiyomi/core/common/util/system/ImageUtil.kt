@@ -111,6 +111,14 @@ object ImageUtil {
     }
 
     /**
+     * Check whether the image is much taller than a page of a book, like the ones webtoons are cut into.
+     */
+    fun isTallImage(imageSource: BufferedSource): Boolean {
+        val options = extractImageOptions(imageSource)
+        return options.outWidth > 0 && options.outHeight >= options.outWidth * TALL_IMAGE_RATIO
+    }
+
+    /**
      * Extract the 'side' part from [BufferedSource] and return it as [BufferedSource].
      */
     fun splitInHalf(imageSource: BufferedSource, side: Side): BufferedSource {
@@ -440,3 +448,6 @@ object ImageUtil {
         return options
     }
 }
+
+// Book and comic pages stay below 1.6
+private const val TALL_IMAGE_RATIO = 1.75f

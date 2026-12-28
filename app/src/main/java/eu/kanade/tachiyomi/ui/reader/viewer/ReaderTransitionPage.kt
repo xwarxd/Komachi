@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import eu.kanade.presentation.reader.ChapterSwipeHint
 import eu.kanade.presentation.reader.ChapterTransition
 import eu.kanade.presentation.reader.reportPress
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
@@ -31,6 +32,7 @@ fun ReaderTransitionPage(
     onButtonPressChange: (pressed: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     statusPadding: PaddingValues = PaddingValues(),
+    showSwipeHint: Boolean = false,
 ) {
     Column(
         modifier = modifier,
@@ -51,6 +53,9 @@ fun ReaderTransitionPage(
         }
 
         val toChapter = transition.to ?: return@Column
+        if (showSwipeHint) {
+            ChapterSwipeHint(toNext = transition is ChapterTransition.Next)
+        }
         val state by toChapter.stateFlow.collectAsState()
         when (val state = state) {
             is ReaderChapter.State.Loading -> Column(

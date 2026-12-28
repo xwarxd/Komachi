@@ -3,9 +3,9 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webtoon
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
-import eu.kanade.tachiyomi.ui.reader.viewer.viewerItems
 
 /**
  * Items of a webtoon viewer, where [ViewerChapters] updates are posted.
@@ -22,11 +22,15 @@ class WebtoonItems {
         private set
 
     /**
-     * Updates the items with the given [chapters]. It handles setting a few pages of the
-     * next/previous chapter to allow seamless transitions.
+     * Updates the items with the current one of the given [chapters], between its transitions. The other chapters'
+     * pages are left out, so a long scroll can't run into them.
      */
-    fun setChapters(chapters: ViewerChapters, forceTransition: Boolean) {
+    fun setChapters(chapters: ViewerChapters) {
         currentChapter = chapters.currChapter
-        items = viewerItems(chapters, forceTransition)
+        items = buildList {
+            add(ChapterTransition.Prev(chapters.currChapter, chapters.prevChapter))
+            addAll(chapters.currChapter.pages.orEmpty())
+            add(ChapterTransition.Next(chapters.currChapter, chapters.nextChapter))
+        }
     }
 }

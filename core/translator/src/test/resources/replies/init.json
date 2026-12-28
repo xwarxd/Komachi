@@ -1,0 +1,9 @@
+{
+  "version": "2.0.0",
+  "models": {
+    "ogkalu-yolov8m": true,
+    "kitsumed-yolov8m-seg": true
+  },
+  "projects_dir": "/data/files/projects",
+  "export_dir": "/data/export"
+}

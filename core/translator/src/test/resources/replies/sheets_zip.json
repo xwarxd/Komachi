@@ -1,0 +1,308 @@
+{
+  "zips": [
+    "/data/export/Test – 第1話 - bubble sheets.zip"
+  ],
+  "sheets": 1,
+  "project": {
+    "work": "/data/files/projects/Test_第1話-20261225-020444",
+    "name": "Test – 第1話",
+    "sheets_stale": false,
+    "sources": [
+      {
+        "name": "Test_第1話",
+        "kind": "files",
+        "original": "",
+        "ext": ""
+      }
+    ],
+    "pages": [
+      {
+        "id": "P0001",
+        "rel": "Test_第1話/0001.png",
+        "source": "/data/files/projects/Test_第1話-20261225-020444/picked/Test_第1話/0001.png",
+        "width": 900,
+        "height": 1280,
+        "rendered": "/data/files/projects/Test_第1話-20261225-020444/rendered/Test_第1話/0001.png",
+        "rendered_at": 1798144493562,
+        "bubble_ids": [
+          "B005",
+          "B001",
+          "B002",
+          "B003"
+        ]
+      },
+      {
+        "id": "P0002",
+        "rel": "Test_第1話/0002.png",
+        "source": "/data/files/projects/Test_第1話-20261225-020444/picked/Test_第1話/0002.png",
+        "width": 900,
+        "height": 1280,
+        "rendered": "/data/files/projects/Test_第1話-20261225-020444/rendered/Test_第1話/0002.png",
+        "rendered_at": 1798144493423,
+        "bubble_ids": [
+          "B004"
+        ]
+      }
+    ],
+    "bubbles": {
+      "B005": {
+        "page_id": "P0001",
+        "bbox": [
+          609,
+          66,
+          183,
+          129
+        ],
+        "polygons": [
+          [
+            [
+              700,
+              66
+            ],
+            [
+              699,
+              67
+            ],
+            [
+              684,
+              67
+            ],
+            [
+              683,
+              68
+            ],
+            [
+              673,
+              69
+            ],
+            [
+              649,
+              77
+            ]
+          ]
+        ],
+        "manual": true,
+        "source": "manual-contour"
+      },
+      "B001": {
+        "page_id": "P0001",
+        "bbox": [
+          65,
+          65,
+          351,
+          221
+        ],
+        "polygons": [
+          [
+            [
+              224,
+              65
+            ],
+            [
+              223,
+              66
+            ],
+            [
+              212,
+              66
+            ],
+            [
+              211,
+              67
+            ],
+            [
+              203,
+              67
+            ],
+            [
+              202,
+              68
+            ]
+          ]
+        ],
+        "manual": false,
+        "source": "contour"
+      },
+      "B002": {
+        "page_id": "P0001",
+        "bbox": [
+          485,
+          505,
+          351,
+          231
+        ],
+        "polygons": [
+          [
+            [
+              644,
+              505
+            ],
+            [
+              643,
+              506
+            ],
+            [
+              632,
+              506
+            ],
+            [
+              631,
+              507
+            ],
+            [
+              624,
+              507
+            ],
+            [
+              623,
+              508
+            ]
+          ]
+        ],
+        "manual": false,
+        "source": "contour"
+      },
+      "B003": {
+        "page_id": "P0001",
+        "bbox": [
+          105,
+          905,
+          371,
+          231
+        ],
+        "polygons": [
+          [
+            [
+              273,
+              905
+            ],
+            [
+              272,
+              906
+            ],
+            [
+              261,
+              906
+            ],
+            [
+              260,
+              907
+            ],
+            [
+              245,
+              908
+            ],
+            [
+              244,
+              909
+            ]
+          ]
+        ],
+        "manual": false,
+        "source": "contour"
+      },
+      "B004": {
+        "page_id": "P0002",
+        "bbox": [
+          305,
+          305,
+          371,
+          231
+        ],
+        "polygons": [
+          [
+            [
+              473,
+              305
+            ],
+            [
+              472,
+              306
+            ],
+            [
+              461,
+              306
+            ],
+            [
+              460,
+              307
+            ],
+            [
+              445,
+              308
+            ],
+            [
+              444,
+              309
+            ]
+          ]
+        ],
+        "manual": false,
+        "source": "contour"
+      }
+    },
+    "translations": {
+      "B002": {
+        "translation": "¿Adónde vas ahora? 😀",
+        "original_text": "x",
+        "source": "manual",
+        "erase_only": false,
+        "style": null
+      },
+      "B005": {
+        "translation": "Added by hand",
+        "original_text": "",
+        "source": "edited",
+        "erase_only": false,
+        "style": {
+          "bold": true
+        }
+      },
+      "B001": {
+        "translation": "",
+        "original_text": "x",
+        "source": "manual",
+        "erase_only": false,
+        "style": null
+      },
+      "B004": {
+        "translation": "¿Adónde vas ahora? 😀",
+        "original_text": "x",
+        "source": "manual",
+        "erase_only": false,
+        "style": null
+      },
+      "B003": {
+        "translation": "¿Adónde vas ahora? 😀",
+        "original_text": "x",
+        "source": "manual",
+        "erase_only": false,
+        "style": null
+      }
+    },
+    "sheets": [
+      {
+        "index": 0,
+        "file": "/data/files/projects/Test_第1話-20261225-020444/sheets/sheet_001.png",
+        "width": 1803,
+        "height": 304,
+        "bubble_ids": [
+          "B005",
+          "B001",
+          "B002",
+          "B003",
+          "B004"
+        ],
+        "updated_at": 1798144493618
+      }
+    ],
+    "page_parts": [
+      {
+        "parts": 2,
+        "label": "2 parts · 1 image each"
+      }
+    ],
+    "sheet_parts": [],
+    "translated": 4
+  }
+}

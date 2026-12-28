@@ -1,0 +1,25 @@
+-- A manga without a row is in the main gallery
+CREATE TABLE manga_gallery(
+    manga_id INTEGER NOT NULL PRIMARY KEY,
+    gallery_id INTEGER NOT NULL,
+    FOREIGN KEY(gallery_id) REFERENCES gallery (id)
+    ON DELETE CASCADE,
+    FOREIGN KEY(manga_id) REFERENCES manga (id)
+    ON DELETE CASCADE
+);
+
+CREATE INDEX manga_gallery_gallery_id_index ON manga_gallery(gallery_id);
+
+getMangaGalleries:
+SELECT manga_id, gallery_id
+FROM manga_gallery;
+
+upsert:
+INSERT INTO manga_gallery(manga_id, gallery_id)
+VALUES (:mangaId, :galleryId)
+ON CONFLICT(manga_id) DO UPDATE
+SET gallery_id = :galleryId;
+
+deleteByMangaId:
+DELETE FROM manga_gallery
+WHERE manga_id = :mangaId;

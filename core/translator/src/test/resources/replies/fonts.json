@@ -1,0 +1,17 @@
+{
+  "fonts": [
+    {
+      "label": "Comic Neue Bold  (bundled)",
+      "path": "bundled:ComicNeue-Bold.ttf"
+    },
+    {
+      "label": "Comic Neue  (bundled)",
+      "path": "bundled:ComicNeue-Regular.ttf"
+    },
+    {
+      "label": "Bangers  (bundled)",
+      "path": "bundled:Bangers-Regular.ttf"
+    }
+  ],
+  "default": "bundled:ComicNeue-Bold.ttf"
+}

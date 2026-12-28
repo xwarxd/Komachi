@@ -125,6 +125,9 @@ class LibraryPreferences(
 
     // endregion
 
+    /** Id of the gallery the library shows, 0 for the main one. */
+    val activeGallery: Preference<Long> = preferenceStore.getLong(Preference.appStateKey("active_gallery"), 0L)
+
     // region Category
 
     val defaultCategory: Preference<Int> = preferenceStore.getInt(DEFAULT_CATEGORY_PREF_KEY, -1)
@@ -216,6 +219,11 @@ class LibraryPreferences(
         ChapterSwipeAction.ToggleRead,
     )
 
+    val historyGrouping: Preference<HistoryGrouping> = preferenceStore.getEnum(
+        "pref_history_grouping",
+        HistoryGrouping.None,
+    )
+
     val updateMangaTitles: Preference<Boolean> = preferenceStore.getBoolean("pref_update_library_manga_titles", false)
 
     val disallowNonAsciiFilenames: Preference<Boolean> = preferenceStore.getBoolean(
@@ -234,6 +242,14 @@ class LibraryPreferences(
         ToggleBookmark,
         Download,
         Disabled,
+    }
+
+    /** What the history is split into tabs by. */
+    enum class HistoryGrouping {
+        None,
+        ReadingMode,
+        Source,
+        Gallery,
     }
 
     companion object {

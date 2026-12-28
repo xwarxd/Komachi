@@ -87,6 +87,31 @@ data class SourcePreferencesRoute(val sourceId: Long) : NavKey
 data object CategoryRoute : NavKey
 
 @Serializable
+data object GalleryRoute : NavKey
+
+@Serializable
+data object TranslationsRoute : NavKey
+
+/** @param work the project's folder. */
+@Serializable
+data class TranslationProjectRoute(val work: String) : NavKey
+
+@Serializable
+data object TranslationSettingsRoute : NavKey
+
+@Serializable
+data object TranslationLogRoute : NavKey
+
+@Serializable
+data class BubbleSheetRoute(
+    val index: Int,
+    val file: String,
+    val width: Int,
+    val height: Int,
+    val version: Long,
+) : NavKey
+
+@Serializable
 data object DownloadQueueRoute : NavKey
 
 @Serializable

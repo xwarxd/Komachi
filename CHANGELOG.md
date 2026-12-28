@@ -12,6 +12,15 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Translate chapters from the reader, from selected chapters, or from your own images, ZIP and CBZ files (More → Translations)
+  - Speech bubbles are found on the device, then translated by Gemini or by any AI chat you share them with
+  - Edit, add, erase and style bubbles, switch between translated and original pages while reading, and export as images, ZIP or CBZ
+  - Needs a 64-bit ARM device
+- Split the library into several galleries, each with its own type, icon and default reading mode (More → Galleries)
+- Separate the history by reading mode, source or gallery
+- Show which chapters are translated in the chapter list, and all translated chapters by manga in More → Translations
+- Switch webtoons to long strip on their own, going by the shape of their pages (Settings → Reader → Detect webtoons)
+- Set the side padding of every reading mode, separately for portrait and landscape, in place of the one for the long strip modes
 - Add experimental high quality reader renderer (Settings → Advanced → Use high quality renderer) with better image scaling, page transition animations, dual page view and display cutout handling ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3388](https://github.com/mihonapp/mihon/pull/3388))
   - Match background and transition page colors to the old reader ([@AntsyLich](https://github.com/AntsyLich)) ([#3765](https://github.com/mihonapp/mihon/pull/3765))
   - Support the Fit width, Fit height and Original size scale types and the zoom start position ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3801](https://github.com/mihonapp/mihon/pull/3801))
@@ -42,6 +51,11 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Show a thumbnail next to each chapter when the source provides one, which can be turned on per entry in the chapter settings' Display tab ([@AntsyLich](https://github.com/AntsyLich), [@Secozzi](https://github.com/Secozzi)) ([#4260](https://github.com/mihonapp/mihon/pull/4260))
 
 ### Changed
+- Scroll long strips more like a browser: small flicks move less, big ones go further, and flicks in a row add up
+- End long strips with their chapter, and swipe left at the end for the next chapter or right at the start for the previous one
+- Keep a long strip chapter's pages ready in memory, so scrolling fast doesn't run into loading pages
+- Show new chapters of the same manga in one row in Updates, such as "Chapters 21–30 updated", which opens to list them
+- Open the reader menu with a long tap instead of a tap in long strip, with saving and sharing a page moved into the menu
 - Use a new decoder for images Android can't decode itself, like AVIF, JPEG XL and HEIF, and support JPEG 2000 images ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3786](https://github.com/mihonapp/mihon/pull/3786))
 - Keep online chapters cached for a day instead of up to a size limit ([@AntsyLich](https://github.com/AntsyLich))
 - Apply the reader's grayscale and inverted colors to pages only, not to transition, loading and error pages ([@AntsyLich](https://github.com/AntsyLich))

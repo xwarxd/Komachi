@@ -15,7 +15,6 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.addOrRemove
-import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.updates.UpdatesUiModel
@@ -44,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import logcat.LogPriority
@@ -185,6 +185,7 @@ class UpdatesViewModel(
         updates
             .toUpdateItems()
             .applyFilters(itemPreferences)
+            .inDisplayOrder()
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, null)
@@ -372,57 +373,56 @@ class UpdatesViewModel(
         setDialog(Dialog.DeleteConfirmation(updatesItem))
     }
 
+    /**
+     * @param toggled items next to each other in the list.
+     */
     fun toggleSelection(
-        item: UpdatesItem,
+        toggled: List<UpdatesItem>,
         selected: Boolean,
         fromLongPress: Boolean = false,
     ) {
         val items = state.value.items
-        val selectedIndex = items.indexOfFirst { it.update.chapterId == item.update.chapterId }
-        if (selectedIndex < 0) return
+        val toggledIds = toggled.mapTo(HashSet()) { it.update.chapterId }
+        val firstIndex = items.indexOfFirst { it.update.chapterId in toggledIds }
+        val lastIndex = items.indexOfLast { it.update.chapterId in toggledIds }
+        if (firstIndex < 0) return
 
         // Read selection from its own flow, not the derived items, which lag behind it.
         val currentSelection = selectedChapterIds.value
-        if ((item.update.chapterId in currentSelection) == selected) return
+        if (toggledIds.all { (it in currentSelection) == selected }) return
 
         // Only visible items count, since the id set can retain ids filtered out of the list
         val firstSelection = items.none { it.update.chapterId in currentSelection }
         val newSelection = currentSelection.toHashSet()
-        newSelection.addOrRemove(item.update.chapterId, selected)
+        toggledIds.forEach { newSelection.addOrRemove(it, selected) }
 
         if (selected && fromLongPress) {
             if (firstSelection) {
-                selectedPositions[0] = selectedIndex
-                selectedPositions[1] = selectedIndex
+                selectedPositions[0] = firstIndex
+                selectedPositions[1] = lastIndex
             } else {
                 // Try to select the items in-between when possible
-                val range: IntRange
-                if (selectedIndex < selectedPositions[0]) {
-                    range = selectedIndex + 1..<selectedPositions[0]
-                    selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
-                    range = (selectedPositions[1] + 1)..<selectedIndex
-                    selectedPositions[1] = selectedIndex
-                } else {
-                    // Just select itself
-                    range = IntRange.EMPTY
+                val range = when {
+                    lastIndex < selectedPositions[0] -> lastIndex + 1..<selectedPositions[0]
+                    firstIndex > selectedPositions[1] -> (selectedPositions[1] + 1)..<firstIndex
+                    else -> IntRange.EMPTY
                 }
+                selectedPositions[0] = minOf(selectedPositions[0], firstIndex)
+                selectedPositions[1] = maxOf(selectedPositions[1], lastIndex)
 
                 range.forEach { newSelection.add(items[it].update.chapterId) }
             }
         } else if (!fromLongPress) {
             if (!selected) {
-                if (selectedIndex == selectedPositions[0]) {
+                if (selectedPositions[0] in firstIndex..lastIndex) {
                     selectedPositions[0] = items.indexOfFirst { it.update.chapterId in newSelection }
-                } else if (selectedIndex == selectedPositions[1]) {
+                }
+                if (selectedPositions[1] in firstIndex..lastIndex) {
                     selectedPositions[1] = items.indexOfLast { it.update.chapterId in newSelection }
                 }
             } else {
-                if (selectedIndex < selectedPositions[0]) {
-                    selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
-                    selectedPositions[1] = selectedIndex
-                }
+                selectedPositions[0] = minOf(selectedPositions[0], firstIndex)
+                selectedPositions[1] = maxOf(selectedPositions[1], lastIndex)
             }
         }
 
@@ -505,18 +505,24 @@ class UpdatesViewModel(
         val selected = items.filter { it.selected }
         val selectionMode = selected.isNotEmpty()
 
-        fun getUiModel(): List<UpdatesUiModel> {
-            return items
-                .map { UpdatesUiModel.Item(it) }
-                .insertSeparators { before, after ->
-                    val beforeDate = before?.item?.update?.dateFetch?.toLocalDate()
-                    val afterDate = after?.item?.update?.dateFetch?.toLocalDate()
-                    when {
-                        beforeDate != afterDate && afterDate != null -> UpdatesUiModel.Header(afterDate)
-                        // Return null to avoid adding a separator between two items.
-                        else -> null
+        /** Chapters of a manga from the same day take one row, with theirs below it if it's in [expandedGroups]. */
+        fun getUiModel(expandedGroups: Set<String>): List<UpdatesUiModel> {
+            return buildList {
+                items.groupBy { it.fetchDay }.forEach { (day, dayItems) ->
+                    add(UpdatesUiModel.Header(day))
+                    dayItems.groupBy { it.update.mangaId }.values.forEach { mangaItems ->
+                        if (mangaItems.size == 1) {
+                            add(UpdatesUiModel.Item(mangaItems.single()))
+                            return@forEach
+                        }
+                        val group = UpdatesUiModel.Group(day, mangaItems)
+                        add(group)
+                        if (group.key in expandedGroups) {
+                            addAll(mangaItems.map { UpdatesUiModel.Item(it, isInGroup = true) })
+                        }
                     }
                 }
+            }
         }
     }
 
@@ -545,4 +551,10 @@ data class UpdatesItem(
     val downloadStateProvider: () -> Download.State,
     val downloadProgressProvider: () -> Int,
     val selected: Boolean = false,
-)
+) {
+    val fetchDay: LocalDate get() = update.dateFetch.toLocalDate()
+}
+
+/** Puts chapters of a manga from the same day next to each other, where the latest of them is. */
+internal fun List<UpdatesItem>.inDisplayOrder(): List<UpdatesItem> =
+    groupBy { it.fetchDay to it.update.mangaId }.values.flatten()

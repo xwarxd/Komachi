@@ -11,12 +11,14 @@ import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.BackupWriter
 import eu.kanade.tachiyomi.data.backup.create.creators.CategoriesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.ExtensionStoresBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.GalleriesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.MangaBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
+import eu.kanade.tachiyomi.data.backup.models.BackupGallery
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
@@ -50,6 +52,7 @@ class BackupCreator(
     private val backupPreferences: BackupPreferences,
     private val mangaRepository: MangaRepository,
     private val categoriesBackupCreator: CategoriesBackupCreator,
+    private val galleriesBackupCreator: GalleriesBackupCreator,
     private val mangaBackupCreator: MangaBackupCreator,
     private val preferenceBackupCreator: PreferenceBackupCreator,
     private val extensionStoresBackupCreator: ExtensionStoresBackupCreator,
@@ -104,6 +107,7 @@ class BackupCreator(
                         Backup(
                             backupManga = emptyList(),
                             backupCategories = backupCategories(options),
+                            backupGalleries = backupGalleries(options),
                             backupSources = backupSources(sourceIds),
                             backupPreferences = backupAppPreferences(options),
                             backupExtensionStores = backupExtensionStores(options),
@@ -135,6 +139,12 @@ class BackupCreator(
         if (!options.categories) return emptyList()
 
         return categoriesBackupCreator()
+    }
+
+    private suspend fun backupGalleries(options: BackupOptions): List<BackupGallery> {
+        if (!options.categories) return emptyList()
+
+        return galleriesBackupCreator()
     }
 
     private fun backupMangas(mangas: List<Manga>, options: BackupOptions): Flow<BackupManga> {

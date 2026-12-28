@@ -1,0 +1,4 @@
+-- Insert main gallery, before the ones the user made
+INSERT INTO gallery(id, name, type, `order`)
+SELECT 0, '', 0, coalesce(min(`order`), 1) - 1
+FROM gallery;

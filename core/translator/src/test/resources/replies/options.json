@@ -1,0 +1,149 @@
+{
+  "detectors": [
+    {
+      "key": "combined",
+      "label": "Both models combined - finds the most bubbles (round and rectangular) [recommended]"
+    },
+    {
+      "key": "ogkalu-yolov8m",
+      "label": "Comic Speech Bubble Detector - YOLOv8m (Apache-2.0), fastest"
+    },
+    {
+      "key": "kitsumed-yolov8m-seg",
+      "label": "Speech Bubble Segmentation - YOLOv8m-seg (GPL-3.0)"
+    },
+    {
+      "key": "heuristic",
+      "label": "Image heuristic (no ML, offline fallback)"
+    }
+  ],
+  "languages": [
+    "Auto-detect",
+    "Japanese",
+    "Korean",
+    "Chinese (Simplified)",
+    "Chinese (Traditional)",
+    "English",
+    "Spanish",
+    "French",
+    "German",
+    "Italian",
+    "Portuguese",
+    "Russian",
+    "Indonesian",
+    "Vietnamese",
+    "Thai"
+  ],
+  "gemini_models": [
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
+    "gemini-2.5-flash",
+    "gemini-2.5-pro"
+  ],
+  "cases": [
+    {
+      "key": "upper",
+      "label": "UPPERCASE"
+    },
+    {
+      "key": "none",
+      "label": "As written"
+    },
+    {
+      "key": "lower",
+      "label": "lowercase"
+    },
+    {
+      "key": "title",
+      "label": "Title Case"
+    }
+  ],
+  "aligns": [
+    {
+      "key": "center",
+      "label": "Centre"
+    },
+    {
+      "key": "left",
+      "label": "Left"
+    },
+    {
+      "key": "right",
+      "label": "Right"
+    }
+  ],
+  "image_formats": [
+    {
+      "key": "same",
+      "label": "Same as original"
+    },
+    {
+      "key": "png",
+      "label": "PNG"
+    },
+    {
+      "key": "jpg",
+      "label": "JPEG"
+    },
+    {
+      "key": "webp",
+      "label": "WebP (lossless)"
+    }
+  ],
+  "containers": [
+    {
+      "key": "same",
+      "label": "Same as input (folder / CBZ / ZIP)"
+    },
+    {
+      "key": "folder",
+      "label": "Folder"
+    },
+    {
+      "key": "cbz",
+      "label": "CBZ archive"
+    },
+    {
+      "key": "zip",
+      "label": "ZIP archive"
+    }
+  ],
+  "style_presets": [
+    {
+      "key": "classic",
+      "label": "Classic comic"
+    },
+    {
+      "key": "manga",
+      "label": "Manga (soft, mixed case)"
+    },
+    {
+      "key": "loud",
+      "label": "Loud / action"
+    },
+    {
+      "key": "handwritten",
+      "label": "Handwritten"
+    },
+    {
+      "key": "sans",
+      "label": "Clean sans-serif"
+    },
+    {
+      "key": "serif",
+      "label": "Book serif"
+    },
+    {
+      "key": "thought",
+      "label": "Thought / whisper (italic)"
+    },
+    {
+      "key": "outlined",
+      "label": "Outlined (for dark or busy art)"
+    }
+  ]
+}

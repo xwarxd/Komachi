@@ -66,6 +66,16 @@
         <item quantity="other">%1$s chapters</item>
     </plurals>
 
+    <plurals name="updates_chapters">
+        <item quantity="one">Chapter %1$s updated</item>
+        <item quantity="other">Chapters %1$s updated</item>
+    </plurals>
+
+    <plurals name="updates_chapters_generic">
+        <item quantity="one">%1$d chapter updated</item>
+        <item quantity="other">%1$d chapters updated</item>
+    </plurals>
+
     <plurals name="download_amount">
         <item quantity="one">Next chapter</item>
         <item quantity="other">Next %d chapters</item>

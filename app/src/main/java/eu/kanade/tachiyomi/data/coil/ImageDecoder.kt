@@ -196,4 +196,4 @@ private const val MAX_PAGE_BYTES = 128 * 1024 * 1024
 private const val MAX_STRIP_WIDTH = 4096
 
 // Each decode holds the whole native frame until its strips are copied, and the reader loads pages ahead in parallel
-private val stripDecodes = Semaphore(1)
+private val stripDecodes = Semaphore(2)

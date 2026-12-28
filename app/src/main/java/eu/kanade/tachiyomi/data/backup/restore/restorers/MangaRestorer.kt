@@ -2,9 +2,11 @@ package eu.kanade.tachiyomi.data.backup.restore.restorers
 
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
+import eu.kanade.tachiyomi.data.backup.models.BackupGallery
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import mihon.domain.gallery.interactor.GetGalleries
 import tachiyomi.domain.backup.model.RestoredHistory
 import tachiyomi.domain.backup.model.RestoredManga
 import tachiyomi.domain.backup.repository.RestoreRepository
@@ -17,6 +19,7 @@ import kotlin.time.Clock
 class MangaRestorer(
     private val restoreRepository: RestoreRepository,
     private val getCategories: GetCategories,
+    private val getGalleries: GetGalleries,
     private val fetchInterval: FetchInterval,
     private val sourceManager: SourceManager,
 ) {
@@ -31,9 +34,13 @@ class MangaRestorer(
     suspend fun restore(
         backupMangas: List<BackupManga>,
         backupCategories: List<BackupCategory>,
+        backupGalleries: List<BackupGallery>,
     ) {
         val dbCategoriesByName = getCategories.await().associateBy { it.name }
         val backupCategoriesByOrder = backupCategories.associateBy { it.order }
+
+        val dbGalleriesByName = getGalleries.await().associateBy { it.name }
+        val backupGalleriesByOrder = backupGalleries.associateBy { it.order }
 
         val entries = backupMangas.map { backupManga ->
             val manga = backupManga.getMangaImpl()
@@ -56,6 +63,7 @@ class MangaRestorer(
                 },
                 tracks = backupManga.tracking.map { it.getTrackImpl() },
                 excludedScanlators = backupManga.excludedScanlators,
+                galleryId = backupGalleriesByOrder[backupManga.galleryOrder]?.let { dbGalleriesByName[it.name]?.id },
             )
         }
 

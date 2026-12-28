@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
+import eu.kanade.tachiyomi.ui.gallery.GalleryScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.manga.notes.MangaNotesScreen
@@ -46,6 +47,11 @@ import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.list.MigrationListScreen
 import mihon.feature.support.SupportUsScreen
+import mihon.feature.translation.ui.BubbleSheetScreen
+import mihon.feature.translation.ui.TranslationLogScreen
+import mihon.feature.translation.ui.TranslationProjectScreen
+import mihon.feature.translation.ui.TranslationSettingsScreen
+import mihon.feature.translation.ui.TranslationsScreen
 import mihon.feature.upcoming.UpcomingScreen
 
 fun EntryProviderScope<NavKey>.appEntries() {
@@ -123,6 +129,24 @@ fun EntryProviderScope<NavKey>.appEntries() {
 
     entry<CategoryRoute> {
         CategoryScreen()
+    }
+    entry<GalleryRoute> {
+        GalleryScreen()
+    }
+    entry<TranslationsRoute> {
+        TranslationsScreen()
+    }
+    entry<TranslationProjectRoute> { route ->
+        TranslationProjectScreen(route.work)
+    }
+    entry<TranslationSettingsRoute> {
+        TranslationSettingsScreen()
+    }
+    entry<TranslationLogRoute> {
+        TranslationLogScreen()
+    }
+    entry<BubbleSheetRoute> { route ->
+        BubbleSheetScreen(route)
     }
     entry<DownloadQueueRoute> {
         DownloadQueueScreen()

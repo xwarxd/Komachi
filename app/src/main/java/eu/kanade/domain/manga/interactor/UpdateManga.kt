@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import mihon.domain.gallery.interactor.SetMangaGallery
 import tachiyomi.domain.manga.interactor.FetchInterval
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
@@ -15,6 +16,7 @@ import kotlin.time.Instant
 class UpdateManga(
     private val mangaRepository: MangaRepository,
     private val fetchInterval: FetchInterval,
+    private val setMangaGallery: SetMangaGallery,
 ) {
 
     @IgnorableReturnValue
@@ -66,12 +68,17 @@ class UpdateManga(
         )
     }
 
+    /**
+     * Adds a manga to the library, in the gallery it's showing, or removes it.
+     */
     @IgnorableReturnValue
     suspend fun awaitUpdateFavorite(mangaId: Long, favorite: Boolean): Boolean {
         val update = when (favorite) {
             true -> MangaUpdate(mangaId) { favoriteAt = Clock.System.now() }
             false -> MangaUpdate(mangaId) { favoriteAt = null }
         }
-        return mangaRepository.update(update)
+        return mangaRepository.update(update).also { updated ->
+            if (updated && favorite) setMangaGallery.awaitActive(mangaId)
+        }
     }
 }

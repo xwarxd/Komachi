@@ -34,14 +34,8 @@ class WebtoonStripImageView(context: Context) : View(context) {
     private val clipRect = Rect()
     private val dstRect = Rect()
 
-    /** Decodes the page again after its strips were freed off screen. */
-    var onReload: (() -> Unit)? = null
-
-    private var isReleasedOffScreen = false
-
+    /** Shows [image], which has to stay whole until another one is set or this is recycled. */
     fun setImage(image: ImageDecoder.StripsImage) {
-        releaseStrips()
-        isReleasedOffScreen = false
         strips = image.strips
         imageWidth = image.width
         imageHeight = image.height
@@ -50,37 +44,10 @@ class WebtoonStripImageView(context: Context) : View(context) {
     }
 
     fun recycle() {
-        releaseStrips()
-        isReleasedOffScreen = false
-        onReload = null
+        strips = emptyList()
         imageWidth = 0
         imageHeight = 0
         requestLayout()
-    }
-
-    // The viewer keeps a few pages off screen without recycling them, which adds up for huge pages.
-    // The size stays, so the layout doesn't move while the page decodes again.
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        if (strips.sumOf { it.allocationByteCount.toLong() } > LARGE_PAGE_BYTES) {
-            releaseStrips()
-            isReleasedOffScreen = true
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (isReleasedOffScreen) {
-            isReleasedOffScreen = false
-            onReload?.invoke()
-        }
-    }
-
-    // A page's strips can be hundreds of MB, which would otherwise wait for a garbage collection to be freed
-    private fun releaseStrips() {
-        val released = strips
-        strips = emptyList()
-        released.forEach(Bitmap::recycle)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -108,5 +75,3 @@ class WebtoonStripImageView(context: Context) : View(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean = false
 }
-
-private const val LARGE_PAGE_BYTES = 64L * 1024 * 1024

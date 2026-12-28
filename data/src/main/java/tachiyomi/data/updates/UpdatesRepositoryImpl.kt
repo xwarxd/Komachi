@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
+import tachiyomi.domain.chapter.model.toChapterNumber
 import tachiyomi.domain.chapter.model.toScanlator
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.updates.model.UpdatesWithRelations
@@ -100,11 +101,13 @@ class UpdatesRepositoryImpl(
         dateUpload: Instant?,
         dateFetch: Instant,
         excludedScanlator: String?,
+        chapterNumber: String?,
     ): UpdatesWithRelations = UpdatesWithRelations(
         mangaId = mangaId,
         mangaTitle = mangaTitle,
         chapterId = chapterId,
         chapterName = chapterName,
+        chapterNumber = chapterNumber.toChapterNumber(),
         scanlator = scanlators.toScanlator(),
         chapterUrl = chapterUrl,
         read = read,

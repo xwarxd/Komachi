@@ -27,22 +27,25 @@ ON chapter.manga_id = max_read.manga_id;
 
 history:
 SELECT
-id,
-mangaId,
-chapterId,
-title,
-thumbnailUrl,
-sourceId,
-favorite,
-coverLastModified,
-chapterNumber,
-readAt,
-readDuration
+historyView.id,
+historyView.mangaId,
+historyView.chapterId,
+historyView.title,
+historyView.thumbnailUrl,
+historyView.sourceId,
+historyView.favorite,
+historyView.coverLastModified,
+historyView.chapterNumber,
+historyView.readAt,
+historyView.readDuration,
+manga.user_reader_flags AS viewerFlags
 FROM historyView
+JOIN manga
+ON manga.id = historyView.mangaId
 WHERE historyView.readAt IS NOT NULL
-AND maxReadAtChapterId = historyView.chapterId
+AND historyView.maxReadAtChapterId = historyView.chapterId
 AND lower(historyView.title) LIKE ('%' || :query || '%')
-ORDER BY readAt DESC;
+ORDER BY historyView.readAt DESC;
 
 getLatestHistory:
 SELECT
@@ -56,7 +59,8 @@ manga.user_favorite_at IS NOT NULL AS favorite,
 manga.state_cover_last_modified AS coverLastModified,
 chapter.remote_number AS chapterNumber,
 history.read_at AS readAt,
-history.read_duration AS readDuration
+history.read_duration AS readDuration,
+manga.user_reader_flags AS viewerFlags
 FROM history
 JOIN manga
 ON manga.id = history.manga_id

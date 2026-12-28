@@ -12,4 +12,5 @@ data class HistoryWithRelations(
     val readAt: Instant?,
     val readDuration: Long,
     val coverData: MangaCover,
+    val viewerFlags: Long = 0,
 )

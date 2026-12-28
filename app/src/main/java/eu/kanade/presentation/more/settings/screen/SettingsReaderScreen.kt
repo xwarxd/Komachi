@@ -1,12 +1,20 @@
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.reader.settings.SidePaddingItem
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -37,6 +45,11 @@ data object SettingsReaderScreen : SearchableSettings {
                 entries = ReadingMode.entries.drop(1)
                     .associate { it.flagValue to stringResource(it.stringRes) },
                 title = stringResource(MR.strings.pref_viewer_type),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = readerPref.detectLongStrip,
+                title = stringResource(MR.strings.pref_detect_long_strip),
+                subtitle = stringResource(MR.strings.pref_detect_long_strip_summary),
             ),
             Preference.PreferenceItem.ListPreference(
                 preference = readerPref.doubleTapAnimSpeed,
@@ -70,6 +83,7 @@ data object SettingsReaderScreen : SearchableSettings {
             getEInkGroup(readerPreferences = readerPref),
             getReadingGroup(readerPreferences = readerPref),
             getAutoScrollGroup(readerPreferences = readerPref),
+            getSidePaddingGroup(readerPreferences = readerPref),
             getPagedGroup(readerPreferences = readerPref),
             getWebtoonGroup(readerPreferences = readerPref),
             getNavigationGroup(readerPreferences = readerPref),
@@ -204,6 +218,59 @@ data object SettingsReaderScreen : SearchableSettings {
     }
 
     @Composable
+    private fun getSidePaddingGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
+        val numberFormat = remember { NumberFormat.getPercentInstance() }
+        var editedMode by rememberSaveable { mutableStateOf<ReadingMode?>(null) }
+        editedMode?.let { readingMode ->
+            SidePaddingDialog(
+                title = stringResource(readingMode.stringRes),
+                sidePadding = readerPreferences.sidePaddings.getValue(readingMode),
+                onDismissRequest = { editedMode = null },
+            )
+        }
+
+        return Preference.PreferenceGroup(
+            title = stringResource(MR.strings.pref_webtoon_side_padding),
+            preferenceItems = readerPreferences.sidePaddings.map { (readingMode, sidePadding) ->
+                val portrait by sidePadding.portrait.collectAsState()
+                val landscape by sidePadding.landscape.collectAsState()
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(readingMode.stringRes),
+                    subtitle = stringResource(
+                        MR.strings.pref_side_padding_summary,
+                        numberFormat.format(portrait / 100f),
+                        numberFormat.format(landscape / 100f),
+                    ),
+                    onClick = { editedMode = readingMode },
+                )
+            },
+        )
+    }
+
+    @Composable
+    private fun SidePaddingDialog(
+        title: String,
+        sidePadding: ReaderPreferences.SidePaddingPreferences,
+        onDismissRequest: () -> Unit,
+    ) {
+        AlertDialog(
+            onDismissRequest = onDismissRequest,
+            title = { Text(text = title) },
+            text = {
+                Column {
+                    SidePaddingItem(MR.strings.pref_side_padding_portrait, sidePadding.portrait)
+                    SidePaddingItem(MR.strings.pref_side_padding_landscape, sidePadding.landscape)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissRequest) {
+                    Text(text = stringResource(MR.strings.action_ok))
+                }
+            },
+        )
+    }
+
+    @Composable
     private fun getPagedGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
         val navModePref = readerPreferences.navigationModePager
         val imageScaleTypePref = readerPreferences.imageScaleType
@@ -298,8 +365,6 @@ data object SettingsReaderScreen : SearchableSettings {
 
     @Composable
     private fun getWebtoonGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
-        val numberFormat = remember { NumberFormat.getPercentInstance() }
-
         val navModePref = readerPreferences.navigationModeWebtoon
         val dualPageSplitPref = readerPreferences.dualPageSplitWebtoon
         val rotateToFitPref = readerPreferences.dualPageRotateToFitWebtoon
@@ -329,14 +394,6 @@ data object SettingsReaderScreen : SearchableSettings {
                         .associateWith { stringResource(it.titleRes) },
                     title = stringResource(MR.strings.pref_read_with_tapping_inverted),
                     visible = navMode != 5,
-                ),
-                Preference.PreferenceItem.SliderPreference(
-                    preference = readerPreferences.webtoonSidePadding,
-                    valueRange = ReaderPreferences.let {
-                        it.WEBTOON_PADDING_MIN..it.WEBTOON_PADDING_MAX
-                    },
-                    title = stringResource(MR.strings.pref_webtoon_side_padding),
-                    valueText = { numberFormat.format(it / 100f) },
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.readerHideThreshold,
@@ -441,6 +498,7 @@ data object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.readWithLongTap,
                     title = stringResource(MR.strings.pref_read_with_long_tap),
+                    subtitle = stringResource(MR.strings.pref_read_with_long_tap_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.folderPerManga,

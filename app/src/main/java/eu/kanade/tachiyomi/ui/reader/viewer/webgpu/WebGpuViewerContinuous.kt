@@ -1,17 +1,26 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import ca.mpreg.webgpuviewer.viewer.ImagePage
 import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuous
 import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.viewer.LONG_STRIP_LONG_TAP_RATIO
+import eu.kanade.tachiyomi.ui.reader.viewer.chapterSwipe
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelInput
+import eu.kanade.tachiyomi.ui.reader.viewer.rememberChapterSwipeState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
 
 class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = false) :
@@ -30,7 +39,38 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
 
     @Composable
     override fun Content(modifier: Modifier) {
-        ImageViewerContinuous(modifier = modifier.mouseWheelInput(this), state = state)
+        val viewConfiguration = LocalViewConfiguration.current
+        val longStripViewConfiguration = remember(viewConfiguration) {
+            object : ViewConfiguration by viewConfiguration {
+                // Lifting the finger is still a tap until the double tap time is over
+                override val longPressTimeoutMillis: Long
+                    get() = (viewConfiguration.longPressTimeoutMillis * LONG_STRIP_LONG_TAP_RATIO).toLong()
+                        .coerceAtLeast(viewConfiguration.doubleTapTimeoutMillis)
+            }
+        }
+        CompositionLocalProvider(LocalViewConfiguration provides longStripViewConfiguration) {
+            ImageViewerContinuous(
+                modifier = modifier
+                    .mouseWheelInput(this)
+                    .boostedFling(state)
+                    .chapterSwipe(rememberChapterSwipeState(activity, ::canSwipeChapter)),
+                state = state,
+            )
+        }
+    }
+
+    /** Whether the chapter's end, or its start if not [toNext], is on screen with a chapter to go to from there. */
+    private fun canSwipeChapter(toNext: Boolean): Boolean {
+        // A sideways swipe moves a zoomed page
+        if (state.scale > 1f) return false
+        val chapters = viewerChapters ?: return false
+        if ((if (toNext) chapters.nextChapter else chapters.prevChapter) == null) return false
+        val isTransitionVisible = (0..state.pagesBelow).any {
+            val page = state.getPage(it) as? TransitionPage
+            page != null && (if (toNext) page.prevChapter else page.nextChapter) == chapters.currChapter
+        }
+        // Or opened at its first page, with the transition right above the screen
+        return isTransitionVisible || (!toNext && state.scrollY == 0f && state.getPage(-1) is TransitionPage)
     }
 
     // A step of the library's own pinch, which is private: it offsets x like the paged viewer does, but scrolls y
@@ -110,7 +150,10 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
     private fun readerPageFor(imagePage: ImagePage): ReaderPage? {
         // Off the page itself: a transition page is never currentPage (the scroll walk stops
         // before it), so it is the first thing a preload evicts.
-        if (imagePage is TransitionPage) return imagePage.prevChapter?.pages?.lastOrNull()
+        if (imagePage is TransitionPage) {
+            // The one above the chapter belongs to the chapter before
+            return imagePage.prevChapter?.takeIf { it == viewerChapters?.currChapter }?.pages?.lastOrNull()
+        }
 
         // Only an image page needs the lookup - nothing on it names its ReaderPage. Evicted
         // means scrolled well clear of, so there is no progress left to report.
@@ -140,6 +183,18 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         state.resetScroll()
     }
 
+    override suspend fun moveToEnd(chapter: ReaderChapter) {
+        super.moveToEnd(chapter)
+        // Its height is only known once it's decoded
+        val _ = withTimeoutOrNull(PAGE_WAIT_MS) {
+            while ((currentPage as? ViewerReaderPage)?.isDecoded != true) delay(PAGE_CHECK_INTERVAL_MS)
+        }
+        val page = state.getPage(0) ?: return
+        // To the page's end at the bottom of the screen, with the transition right below it
+        state.scrollBy(state.getPageHeight(page) - state.height / state.scale)
+        state.invalidate()
+    }
+
     override fun animateTurn(direction: Int, fromSpread: ImagePage) {
         state.animateSlideIn(direction)
     }
@@ -147,3 +202,6 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
 
 /** Long enough to bridge the frames between steps of a scroll. */
 private const val SCROLL_END_DELAY_MS = 100L
+
+private const val PAGE_WAIT_MS = 1000L
+private const val PAGE_CHECK_INTERVAL_MS = 16L

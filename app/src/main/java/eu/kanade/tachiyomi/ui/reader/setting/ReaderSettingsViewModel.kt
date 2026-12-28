@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
 import eu.kanade.tachiyomi.ui.reader.viewer.LongStripSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.NavigationSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.PagedSettings
+import eu.kanade.tachiyomi.ui.reader.viewer.SidePadding
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.navigation.LNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.navigation.RightAndLeftNavigation
@@ -50,9 +51,14 @@ class ReaderSettingsViewModel(
     /**
      * The reading mode the viewer is made for, with the default resolved.
      */
-    val readingMode = combine(mangaFlow, preferences.defaultReadingMode.changes()) { manga, default ->
+    val readingMode = combine(
+        mangaFlow,
+        readerViewModel.state.map { it.galleryReadingMode }.distinctUntilChanged(),
+        preferences.defaultReadingMode.changes(),
+    ) { manga, galleryReadingMode, default ->
         ReadingMode.fromPreference(manga?.readingMode?.toInt())
             .takeIf { it != ReadingMode.DEFAULT }
+            ?: galleryReadingMode
             ?: ReadingMode.fromPreference(default)
     }
         .stateIn(
@@ -173,7 +179,6 @@ class ReaderSettingsViewModel(
      * Settings only the webtoon viewers use.
      */
     val simpleLongStrip = settings(
-        preferences.webtoonSidePadding,
         preferences.dualPageSplitWebtoon,
         preferences.dualPageInvertWebtoon,
         preferences.dualPageRotateToFitWebtoon,
@@ -184,7 +189,6 @@ class ReaderSettingsViewModel(
     ) {
         SimpleLongStripSettings(
             page = SimpleLongStripSettings.Page(
-                sidePadding = webtoonSidePadding.get(),
                 dualPageSplit = dualPageSplitWebtoon.get(),
                 dualPageInvert = dualPageInvertWebtoon.get(),
                 dualPageRotateToFit = dualPageRotateToFitWebtoon.get(),
@@ -268,7 +272,19 @@ class ReaderSettingsViewModel(
         )
     }
 
+    private val sidePaddings = preferences.sidePaddings.mapValues { (_, padding) ->
+        settings(padding.portrait, padding.landscape) {
+            SidePadding(portrait = padding.portrait.get(), landscape = padding.landscape.get())
+        }
+    }
+
     private val viewerMode = MutableStateFlow<ViewerMode?>(null)
+
+    /**
+     * Side padding of the reading mode the last viewer is made for, which a viewer gets as it's made.
+     */
+    val viewerSidePadding: StateFlow<SidePadding>
+        get() = sidePaddings.getValue(checkNotNull(viewerMode.value).readingMode)
 
     /**
      * Tap zones of the open viewer. Null until a viewer is made.

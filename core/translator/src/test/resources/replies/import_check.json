@@ -1,0 +1,10 @@
+{
+  "summary": "Matched 4 of 5 bubbles.\nMissing (1) - these keep their original text: B005",
+  "matched": 4,
+  "missing": [
+    "B005"
+  ],
+  "unknown": [],
+  "empty": [],
+  "total": 5
+}

@@ -36,7 +36,8 @@ getRecentUpdatesWithFilters:
 SELECT
     mangaId, mangaTitle, chapterId, chapterName, scanlators, chapterUrl, read, bookmark,
     lastPageRead, sourceId, favorite, thumbnailUrl, coverLastModified, dateUpload, dateFetch,
-    excludedScanlator
+    excludedScanlator,
+    (SELECT chapter.remote_number FROM chapter WHERE chapter.id = chapterId) AS chapterNumber
 FROM updatesView
 WHERE dateUpload > :after
 AND (:read IS NULL OR read = :read)
@@ -82,7 +83,8 @@ getReadUpdates:
 SELECT
     mangaId, mangaTitle, chapterId, chapterName, scanlators, chapterUrl, read, bookmark,
     lastPageRead, sourceId, favorite, thumbnailUrl, coverLastModified, dateUpload, dateFetch,
-    excludedScanlator
+    excludedScanlator,
+    (SELECT chapter.remote_number FROM chapter WHERE chapter.id = chapterId) AS chapterNumber
 FROM updatesView
 WHERE read = 1
 AND dateUpload > :after
@@ -93,7 +95,8 @@ getUnreadUpdates:
 SELECT
     mangaId, mangaTitle, chapterId, chapterName, scanlators, chapterUrl, read, bookmark,
     lastPageRead, sourceId, favorite, thumbnailUrl, coverLastModified, dateUpload, dateFetch,
-    excludedScanlator
+    excludedScanlator,
+    (SELECT chapter.remote_number FROM chapter WHERE chapter.id = chapterId) AS chapterNumber
 FROM updatesView
 WHERE read = 0
 AND dateUpload > :after

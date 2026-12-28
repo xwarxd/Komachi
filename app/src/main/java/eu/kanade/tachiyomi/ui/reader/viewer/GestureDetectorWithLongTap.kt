@@ -8,6 +8,9 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import kotlin.math.abs
 
+/** How much of the system's long press time a long tap takes in a long strip, where it opens the menu. */
+const val LONG_STRIP_LONG_TAP_RATIO = 0.85f
+
 /**
  * A custom gesture detector that also implements an on long tap confirmed, because the built-in
  * one conflicts with the quick scale feature.
@@ -15,28 +18,30 @@ import kotlin.math.abs
 open class GestureDetectorWithLongTap(
     context: Context,
     listener: Listener,
+    private val longTapTime: Long = ViewConfiguration.getLongPressTimeout().toLong(),
 ) : GestureDetector(context, listener) {
 
     private val handler = Handler(Looper.getMainLooper())
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val longTapTime = ViewConfiguration.getLongPressTimeout().toLong()
     private val doubleTapTime = ViewConfiguration.getDoubleTapTimeout().toLong()
 
     private var downX = 0f
     private var downY = 0f
     private var lastUp = 0L
     private var lastDownEvent: MotionEvent? = null
+    private var isLongTapHandled = false
 
     /**
      * Runnable to execute when a long tap is confirmed.
      */
-    private val longTapFn = Runnable { listener.onLongTapConfirmed(lastDownEvent!!) }
+    private val longTapFn = Runnable { isLongTapHandled = listener.onLongTapConfirmed(lastDownEvent!!) }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lastDownEvent?.recycle()
                 lastDownEvent = MotionEvent.obtain(ev)
+                isLongTapHandled = false
 
                 // This is the key difference with the built-in detector. We have to ignore the
                 // event if the last up and current down are too close in time (double tap).
@@ -54,6 +59,11 @@ open class GestureDetectorWithLongTap(
             MotionEvent.ACTION_UP -> {
                 lastUp = ev.eventTime
                 handler.removeCallbacks(longTapFn)
+                // The built-in detector takes it for a tap when its own long press time isn't over yet
+                if (isLongTapHandled) {
+                    val cancelEvent = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                    return super.onTouchEvent(cancelEvent).also { cancelEvent.recycle() }
+                }
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                 handler.removeCallbacks(longTapFn)
@@ -67,9 +77,9 @@ open class GestureDetectorWithLongTap(
      */
     open class Listener : SimpleOnGestureListener() {
         /**
-         * Notified when a long tap occurs with the initial on down [ev] that triggered it.
+         * Notified when a long tap occurs with the initial on down [ev] that triggered it. Returns whether it did
+         * anything.
          */
-        open fun onLongTapConfirmed(ev: MotionEvent) {
-        }
+        open fun onLongTapConfirmed(ev: MotionEvent): Boolean = false
     }
 }

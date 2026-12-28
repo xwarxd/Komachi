@@ -12,6 +12,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.gallery.interactor.GetGalleries
+import mihon.domain.gallery.interactor.SetMangaGallery
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.domain.category.interactor.GetCategories
@@ -42,6 +44,8 @@ class MigrateMangaUseCase(
     private val upsertTrack: UpsertTrack,
     private val coverCache: CoverCache,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
+    private val getGalleries: GetGalleries,
+    private val setMangaGallery: SetMangaGallery,
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
@@ -87,6 +91,8 @@ class MigrateMangaUseCase(
                 val categoryIds = getCategories.await(current.id).map { it.id }
                 setMangaCategories.await(target.id, categoryIds)
             }
+
+            setMangaGallery.await(listOf(target.id), getGalleries.await(current.id).id)
 
             // Update track
             getTracks.await(current.id).mapNotNull { track ->

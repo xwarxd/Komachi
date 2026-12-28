@@ -21,6 +21,8 @@ import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.gallery.components.GalleryPickerDialog
+import eu.kanade.presentation.gallery.icon
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
 import eu.kanade.presentation.library.components.LibraryContent
@@ -35,10 +37,12 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.launch
 import mihon.core.navigation.CategoryRoute
+import mihon.core.navigation.GalleryRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.MigrationConfigRoute
+import mihon.domain.gallery.model.GalleryType
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import tachiyomi.core.common.i18n.stringResource
@@ -94,6 +98,9 @@ fun LibraryTab() {
                 onClickUnselectAll = viewModel::clearSelection,
                 onClickSelectAll = viewModel::selectAll,
                 onClickInvertSelection = viewModel::invertSelection,
+                onClickMoveToGallery = viewModel::openMoveToGalleryDialog,
+                galleryIcon = (state.libraryData.galleries.active?.type ?: GalleryType.OTHER).icon,
+                onClickGallery = viewModel::openSwitchGalleryDialog,
                 onClickFilter = viewModel::showSettingsDialog,
                 onClickRefresh = { scope.launch { val _ = onClickRefresh(state.activeCategory) } },
                 onClickGlobalUpdate = { scope.launch { val _ = onClickRefresh(null) } },
@@ -136,6 +143,13 @@ fun LibraryTab() {
         when {
             state.isLoading -> {
                 LoadingScreen(Modifier.padding(contentPadding))
+            }
+            state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty &&
+                state.libraryData.galleries.all.size > 1 -> {
+                EmptyScreen(
+                    stringRes = MR.strings.information_gallery_no_entries,
+                    modifier = Modifier.padding(contentPadding),
+                )
             }
             state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
                 val handler = LocalUriHandler.current
@@ -224,6 +238,29 @@ fun LibraryTab() {
                     viewModel.removeMangas(dialog.manga, deleteManga, deleteChapter)
                     viewModel.clearSelection()
                 },
+            )
+        }
+        is LibraryViewModel.Dialog.SwitchGallery -> {
+            GalleryPickerDialog(
+                title = stringResource(MR.strings.action_switch_gallery),
+                galleries = state.libraryData.galleries.all,
+                selectedId = state.libraryData.galleries.active?.id,
+                onDismissRequest = onDismissRequest,
+                onSelect = viewModel::switchGallery,
+                onEditGalleries = { navigator.push(GalleryRoute) },
+            )
+        }
+        is LibraryViewModel.Dialog.MoveToGallery -> {
+            GalleryPickerDialog(
+                title = stringResource(MR.strings.action_move_to_gallery),
+                galleries = state.libraryData.galleries.all,
+                selectedId = state.libraryData.galleries.active?.id,
+                onDismissRequest = onDismissRequest,
+                onSelect = {
+                    viewModel.moveToGallery(dialog.manga, it)
+                    viewModel.clearSelection()
+                },
+                onEditGalleries = { navigator.push(GalleryRoute) },
             )
         }
         null -> {}

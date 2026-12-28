@@ -10,6 +10,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
+import mihon.domain.gallery.repository.GalleryRepository
 import tachiyomi.data.Database
 import tachiyomi.domain.backup.model.RestoredHistory
 import tachiyomi.domain.backup.model.RestoredManga
@@ -33,6 +34,7 @@ class RestoreRepositoryImpl(
     private val mangaRepository: MangaRepository,
     private val chapterRepository: ChapterRepository,
     private val trackRepository: TrackRepository,
+    private val galleryRepository: GalleryRepository,
 ) : RestoreRepository {
 
     override suspend fun restoreManga(entries: List<RestoredManga>, update: suspend (Manga) -> MangaUpdate) {
@@ -56,6 +58,7 @@ class RestoreRepositoryImpl(
         if (entry.categoryIds.isNotEmpty()) {
             mangaRepository.setMangaCategories(manga.id, entry.categoryIds)
         }
+        entry.galleryId?.let { galleryRepository.setMangaGallery(listOf(manga.id), it) }
         restoreChapters(manga, entry.chapters)
         restoreTracking(manga, entry.tracks)
         restoreHistory(manga, entry.history)

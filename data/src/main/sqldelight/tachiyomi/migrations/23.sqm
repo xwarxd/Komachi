@@ -1,0 +1,17 @@
+CREATE TABLE gallery(
+    id INTEGER NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    type INTEGER NOT NULL,
+    `order` INTEGER NOT NULL UNIQUE
+);
+
+CREATE TABLE manga_gallery(
+    manga_id INTEGER NOT NULL PRIMARY KEY,
+    gallery_id INTEGER NOT NULL,
+    FOREIGN KEY(gallery_id) REFERENCES gallery (id)
+    ON DELETE CASCADE,
+    FOREIGN KEY(manga_id) REFERENCES manga (id)
+    ON DELETE CASCADE
+);
+
+CREATE INDEX manga_gallery_gallery_id_index ON manga_gallery(gallery_id);

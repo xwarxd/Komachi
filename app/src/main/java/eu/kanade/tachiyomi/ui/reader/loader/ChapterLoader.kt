@@ -34,6 +34,8 @@ class ChapterLoader(
     private val isBeingRead: (ReaderChapter) -> Boolean,
     private val manga: Manga,
     private val source: Source,
+    /** Finds the translated pages to load in place of the originals, or null to always load those. */
+    private val getTranslatedPageLoader: (suspend (ReaderChapter) -> PageLoader?)? = null,
 ) {
 
     /**
@@ -84,6 +86,8 @@ class ChapterLoader(
      * Returns the page loader to use for this [chapter].
      */
     private suspend fun getPageLoader(chapter: ReaderChapter): PageLoader {
+        getTranslatedPageLoader?.invoke(chapter)?.let { return it }
+
         val dbChapter = chapter.chapter
         val isDownloaded = downloadManager.isChapterDownloadedOnDisk(
             dbChapter.name,

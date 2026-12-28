@@ -35,9 +35,9 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.mihon"
+        applicationId = "app.komachi"
 
-        versionCode = 39
+        versionCode = 40
         versionName = "0.21.3"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
@@ -134,13 +134,19 @@ android {
 
     packaging {
         jniLibs {
+            // The translator opens its detection models, packaged as libraries, as files
+            useLegacyPackaging = true
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",
+                "libbubbletl_ffi",
+                "libcomic_speech_bubble_detector",
                 "libconscrypt_jni",
                 "libimagedecoder",
+                "libonnxruntime",
                 "libquickjs",
                 "libsqlite3x",
+                "libyolov8m_seg_speech_bubble",
             )
                 .map { "**/$it.so" }
         }
@@ -212,6 +218,7 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.metro)
     implementation(projects.core.navigation)
+    implementation(projects.core.translator)
     implementation(projects.coreMetadata)
     implementation(projects.sourceApi)
     implementation(projects.sourceLocal)

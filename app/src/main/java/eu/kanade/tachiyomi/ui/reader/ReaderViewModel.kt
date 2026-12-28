@@ -17,6 +17,7 @@ import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactoryKey
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.domain.gallery.defaultReadingMode
 import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.readerOrientation
@@ -38,6 +39,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
+import eu.kanade.tachiyomi.ui.reader.loader.TranslatedPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -61,9 +63,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -75,7 +79,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.core.translator.TranslationEngine
 import mihon.data.cache.ChapterCache
+import mihon.domain.gallery.interactor.GetGalleries
+import mihon.feature.translation.ChapterKey
+import mihon.feature.translation.ChapterTranslations
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -127,6 +135,9 @@ class ReaderViewModel(
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
+    private val getGalleries: GetGalleries,
+    private val chapterTranslations: ChapterTranslations,
+    private val translationEngine: TranslationEngine,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -320,6 +331,21 @@ class ReaderViewModel(
         if (hasValidArgs) {
             viewModelScope.launch { init() }
         }
+
+        chapterTranslations.translations
+            // Editing a translation letters pages one after another, so wait for the last one
+            .debounce(TRANSLATION_RELOAD_DELAY)
+            .onEach {
+                try {
+                    reloadIfTranslationChanged()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logcat(LogPriority.ERROR, e)
+                }
+            }
+            .flowOn(Dispatchers.IO)
+            .launchIn(viewModelScope)
     }
 
     override fun onCleared() {
@@ -352,7 +378,10 @@ class ReaderViewModel(
                 val manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
                 val source = sourceManager.getOrStub(manga.source)
                 incognitoMode = getIncognitoState.await(manga.source)
-                mutableState.update { it.copy(manga = manga, source = source) }
+                val galleryReadingMode = getGalleries.await(manga.id).type.defaultReadingMode
+                mutableState.update {
+                    it.copy(manga = manga, source = source, galleryReadingMode = galleryReadingMode)
+                }
                 if (chapterId == -1L) chapterId = initialChapterId
 
                 loader = ChapterLoader(
@@ -365,6 +394,10 @@ class ReaderViewModel(
                     { it === activeChapter },
                     manga,
                     source,
+                    getTranslatedPageLoader = { chapter ->
+                        chapterTranslations.getShown(ChapterKey(manga, chapter.chapter))
+                            ?.let { TranslatedPageLoader(it, translationEngine) }
+                    },
                 )
 
                 chapterList = loadChapterList()
@@ -386,6 +419,7 @@ class ReaderViewModel(
     private suspend fun loadChapter(
         loader: ChapterLoader,
         chapter: ReaderChapter,
+        needsNewViewer: Boolean = false,
     ): ViewerChapters {
         loader.loadChapter(chapter)
 
@@ -408,9 +442,11 @@ class ReaderViewModel(
                 it.copy(
                     viewerChapters = newChapters,
                     bookmarked = newChapters.currChapter.chapter.bookmark,
+                    viewerGeneration = if (needsNewViewer) it.viewerGeneration + 1 else it.viewerGeneration,
                 )
             }
         }
+        detectLongStrip(chapter)
         return newChapters
     }
 
@@ -429,6 +465,7 @@ class ReaderViewModel(
 
             try {
                 loadChapter(loader, chapter)
+                reloadIfTranslationChanged()
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -438,24 +475,55 @@ class ReaderViewModel(
         }
     }
 
+    private val translationReloads = Mutex()
+
     /**
-     * Called when the user is going to load the prev/next chapter through the toolbar buttons.
+     * Loads the current chapter again if its pages were translated, edited or switched back to the original since. The
+     * chapters next to it wait until they're read, so finishing one of those doesn't interrupt reading.
      */
-    private suspend fun loadAdjacent(chapter: ReaderChapter) {
-        val loader = loader ?: return
+    private suspend fun reloadIfTranslationChanged() = translationReloads.withLock {
+        val loader = loader ?: return@withLock
+        val manga = manga ?: return@withLock
+        val current = getCurrentChapter()?.takeIf { it.state is ReaderChapter.State.Loaded } ?: return@withLock
+        if (!isTranslationOutdated(manga, current)) return@withLock
+
+        chapterList = chapterList.map { if (isTranslationOutdated(manga, it)) ReaderChapter(it.chapter) else it }
+        val reloaded = chapterList.first { it.chapter.id == current.chapter.id }
+        reloaded.requestedPage = chapterPageIndex.coerceAtLeast(0)
+        loadChapter(loader, reloaded, needsNewViewer = true)
+        eventChannel.send(Event.ReloadViewerChapters)
+    }
+
+    private suspend fun isTranslationOutdated(manga: Manga, chapter: ReaderChapter): Boolean {
+        val pageLoader = chapter.pageLoader ?: return false
+        val loaded = (pageLoader as? TranslatedPageLoader)?.translation
+        return loaded != chapterTranslations.getShown(ChapterKey(manga, chapter.chapter))
+    }
+
+    /**
+     * Called when the user is going to load the prev/next chapter through the toolbar buttons or a swipe. Returns
+     * whether it loaded.
+     */
+    private suspend fun loadAdjacent(chapter: ReaderChapter): Boolean {
+        val loader = loader ?: return false
+        if (state.value.isLoadingAdjacentChapter) return false
 
         logcat { "Loading adjacent ${chapter.chapter.url}" }
 
         mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
-        try {
+        return try {
             withContext(Dispatchers.IO) {
+                updateHistory()
+                restartReadTimer()
                 loadChapter(loader, chapter)
             }
+            true
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
             }
             logcat(LogPriority.ERROR, e)
+            false
         } finally {
             mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
         }
@@ -542,6 +610,8 @@ class ReaderViewModel(
             return
         }
 
+        // Scrolled away from it
+        pressedPage = null
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
         activeChapter = selectedChapter
@@ -759,19 +829,19 @@ class ReaderViewModel(
     }
 
     /**
-     * Called from the activity to load and set the next chapter as active.
+     * Called from the activity to load and set the next chapter as active. Returns whether it did.
      */
-    suspend fun loadNextChapter() {
-        val nextChapter = state.value.viewerChapters?.nextChapter ?: return
-        loadAdjacent(nextChapter)
+    suspend fun loadNextChapter(): Boolean {
+        val nextChapter = state.value.viewerChapters?.nextChapter ?: return false
+        return loadAdjacent(nextChapter)
     }
 
     /**
-     * Called from the activity to load and set the previous chapter as active.
+     * Called from the activity to load and set the previous chapter as active. Returns whether it did.
      */
-    suspend fun loadPreviousChapter() {
-        val prevChapter = state.value.viewerChapters?.prevChapter ?: return
-        loadAdjacent(prevChapter)
+    suspend fun loadPreviousChapter(): Boolean {
+        val prevChapter = state.value.viewerChapters?.prevChapter ?: return false
+        return loadAdjacent(prevChapter)
     }
 
     /**
@@ -823,7 +893,7 @@ class ReaderViewModel(
      * Returns the viewer position used by this manga or the default one.
      */
     fun getMangaReadingMode(resolveDefault: Boolean = true): Int {
-        val default = readerPreferences.defaultReadingMode.get()
+        val default = state.value.galleryReadingMode?.flagValue ?: readerPreferences.defaultReadingMode.get()
         val readingMode = ReadingMode.fromPreference(manga?.readingMode?.toInt())
         return when {
             resolveDefault && readingMode == ReadingMode.DEFAULT -> default
@@ -838,6 +908,7 @@ class ReaderViewModel(
      */
     fun setMangaReadingMode(readingMode: ReadingMode) {
         val manga = manga ?: return
+        longStripDetectionJob?.cancel()
         // Only the latest pick matters, and letting an older one finish last would restore its choice
         readingModeJob?.cancel()
         readingModeJob = viewModelScope.launch(Dispatchers.IO) {
@@ -854,6 +925,37 @@ class ReaderViewModel(
             }
         }
     }
+
+    private var longStripDetectionJob: Job? = null
+
+    /**
+     * Changes the manga's reading mode to long strip if the pages of [chapter] look like one, unless the manga or its
+     * gallery has a reading mode of its own.
+     */
+    private fun detectLongStrip(chapter: ReaderChapter) {
+        longStripDetectionJob?.cancel()
+        if (!readerPreferences.detectLongStrip.get() || !usesDefaultPagedMode()) return
+        val manga = manga ?: return
+        val pages = chapter.pages ?: return
+        longStripDetectionJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (!isLongStrip(pages, chapter.requestedPage) || !usesDefaultPagedMode()) return@launch
+                setMangaViewerFlags.awaitSetReadingMode(manga.id, ReadingMode.WEBTOON.flagValue.toLong())
+                val updatedManga = getManga.await(manga.id)
+                mutableState.update { it.copy(manga = updatedManga) }
+                eventChannel.send(Event.ReloadViewerChapters)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) { "Couldn't tell whether ${chapter.chapter.url} is a long strip" }
+            }
+        }
+    }
+
+    private fun usesDefaultPagedMode(): Boolean =
+        ReadingMode.fromPreference(manga?.readingMode?.toInt()) == ReadingMode.DEFAULT &&
+            state.value.galleryReadingMode == null &&
+            ReadingMode.isPagerType(readerPreferences.defaultReadingMode.get())
 
     /**
      * Returns the orientation type used by this manga or the default one.
@@ -917,6 +1019,7 @@ class ReaderViewModel(
     }
 
     fun showMenus(visible: Boolean) {
+        if (!visible) pressedPage = null
         mutableState.update { it.copy(menuVisible = visible) }
     }
 
@@ -924,8 +1027,27 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.ReadingModeSelect) }
     }
 
+    fun openTranslationDialog() {
+        mutableState.update { it.copy(dialog = Dialog.Translation) }
+    }
+
     fun openOrientationModeSelectDialog() {
         mutableState.update { it.copy(dialog = Dialog.OrientationModeSelect) }
+    }
+
+    /** The page the menu was opened from, if any. */
+    private var pressedPage: ReaderPage? = null
+
+    fun setPressedPage(page: ReaderPage?) {
+        pressedPage = page
+    }
+
+    /**
+     * Opens the actions for the page the menu was opened from, or the one being read.
+     */
+    fun openPageDialogFromMenu() {
+        val currentPage = state.value.currentChapter?.pages?.getOrNull(state.value.currentPage - 1)
+        openPageDialog(pressedPage ?: currentPage ?: return)
     }
 
     fun openPageDialog(page: ReaderPage) {
@@ -1096,6 +1218,8 @@ class ReaderViewModel(
     data class State(
         val manga: Manga? = null,
         val source: Source? = null,
+        /** What the manga's gallery opens in when the manga has no reading mode of its own. */
+        val galleryReadingMode: ReadingMode? = null,
         val initError: Throwable? = null,
         val viewerChapters: ViewerChapters? = null,
         val bookmarked: Boolean = false,
@@ -1103,6 +1227,8 @@ class ReaderViewModel(
         val currentPage: Int = -1,
         val dialog: Dialog? = null,
         val menuVisible: Boolean = false,
+        /** Grows when the pages of the same chapters change, which only a new viewer shows. */
+        val viewerGeneration: Int = 0,
     ) {
         val currentChapter: ReaderChapter?
             get() = viewerChapters?.currChapter
@@ -1115,6 +1241,7 @@ class ReaderViewModel(
         data object Settings : Dialog
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog
+        data object Translation : Dialog
         data class PageActions(val page: ReaderPage) : Dialog
     }
 
@@ -1131,3 +1258,4 @@ class ReaderViewModel(
 }
 
 private val PROGRESS_SAVE_DELAY = 2.seconds
+private val TRANSLATION_RELOAD_DELAY = 0.5.seconds

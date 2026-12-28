@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
+import eu.kanade.tachiyomi.data.backup.models.BackupGallery
 import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
@@ -93,6 +94,7 @@ class BackupStreamTest {
             .writeByte(5 shl 3 or 5).writeIntLe(42)
             .write(encode(Backup(emptyList(), backupPreferences = backup.backupPreferences)))
             .write(encode(Backup(listOf(third), backupExtensionStores = backup.backupExtensionStores)))
+            .write(encode(Backup(emptyList(), backupGalleries = backup.backupGalleries)))
             .write(encode(Backup(emptyList(), backupSourcePreferences = backup.backupSourcePreferences)))
             .readByteArray()
 
@@ -190,6 +192,7 @@ class BackupStreamTest {
                 tracking = listOf(BackupTracking(syncId = 2, libraryId = 3L, title = "First", mediaId = 7L)),
                 history = listOf(BackupHistory(url = "/chapter/1", lastRead = 1_700_000_000_000L, readDuration = 60)),
                 excludedScanlators = listOf("Group"),
+                galleryOrder = 1L,
             ),
             BackupManga(source = 2L, url = "/manga/2", title = "Second", favorite = false),
             BackupManga(
@@ -225,5 +228,6 @@ class BackupStreamTest {
                 iconUrl = "https://example.org/icon.png",
             ),
         ),
+        backupGalleries = listOf(BackupGallery(name = "Webtoons", type = 1, order = 1)),
     )
 }

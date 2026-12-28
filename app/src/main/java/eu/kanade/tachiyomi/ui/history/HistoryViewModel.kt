@@ -13,6 +13,8 @@ import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.presentation.history.HistoryUiModel
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +36,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.gallery.interactor.GetGalleries
+import mihon.domain.gallery.interactor.GetMangaGalleries
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.mapAsCheckboxState
 import tachiyomi.core.common.util.lang.SubscriberGate
@@ -47,6 +51,7 @@ import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.RemoveHistory
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.service.LibraryPreferences.HistoryGrouping
 import tachiyomi.domain.manga.interactor.GetDuplicateLibraryManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -70,6 +75,9 @@ class HistoryViewModel(
     private val setMangaCategories: SetMangaCategories,
     private val updateManga: UpdateManga,
     private val sourceManager: SourceManager,
+    private val getGalleries: GetGalleries,
+    private val getMangaGalleries: GetMangaGalleries,
+    private val readerPreferences: ReaderPreferences,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -83,6 +91,23 @@ class HistoryViewModel(
 
     private val dialog = MutableStateFlow<Dialog?>(null)
 
+    private val selectedGroup = MutableStateFlow<HistoryGroup?>(null)
+
+    private val classifier = combine(
+        libraryPreferences.historyGrouping.changes(),
+        readerPreferences.defaultReadingMode.changes(),
+        getGalleries.subscribe(),
+        getMangaGalleries.subscribe(),
+    ) { grouping, defaultReadingMode, galleries, mangaGalleries ->
+        HistoryClassifier(
+            grouping = grouping,
+            defaultReadingMode = ReadingMode.fromPreference(defaultReadingMode),
+            galleries = galleries,
+            mangaGalleries = mangaGalleries,
+            getSourceName = { sourceManager.getOrStub(it).toString() },
+        )
+    }
+
     private val history = searchQuery
         .flatMapLatest { query ->
             getHistory.subscribe(query ?: "")
@@ -91,17 +116,37 @@ class HistoryViewModel(
                     logcat(LogPriority.ERROR, error)
                     _events.send(Event.InternalError)
                 }
-                .map { it.toHistoryUiModels() }
-                .flowOn(Dispatchers.Default)
         }
-        .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, emptyList())
+        .combine(classifier) { history, classifier -> history.groupBy { classifier.groupOf(it) } }
+        .combine(selectedGroup) { groups, selected ->
+            // The last entry of the selected one may have been removed
+            val shown = selected?.takeIf { it in groups }
+            GroupedHistory(
+                groups = groups.keys.filterNotNull().sorted(),
+                selected = shown,
+                list = groups
+                    .let { if (shown == null) it.values.flatten() else it.getValue(shown) }
+                    .sortedByDescending { it.readAt }
+                    .toHistoryUiModels(),
+            )
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, GroupedHistory())
 
     val state: StateFlow<State> = combine(
         searchQuery,
         history,
         dialog,
-    ) { searchQuery, history, dialog ->
-        State(searchQuery = searchQuery, list = history, dialog = dialog)
+        libraryPreferences.historyGrouping.changes(),
+    ) { searchQuery, history, dialog, grouping ->
+        State(
+            searchQuery = searchQuery,
+            list = history.list,
+            dialog = dialog,
+            grouping = grouping,
+            groups = history.groups,
+            selectedGroup = history.selected,
+        )
     }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
 
@@ -155,6 +200,15 @@ class HistoryViewModel(
 
     fun updateSearchQuery(query: String?) {
         searchQuery.update { query }
+    }
+
+    fun setGrouping(grouping: HistoryGrouping) {
+        selectedGroup.value = null
+        libraryPreferences.historyGrouping.set(grouping)
+    }
+
+    fun selectGroup(group: HistoryGroup?) {
+        selectedGroup.value = group
     }
 
     fun setDialog(dialog: Dialog?) {
@@ -262,6 +316,17 @@ class HistoryViewModel(
         val searchQuery: String? = null,
         val list: List<HistoryUiModel>? = null,
         val dialog: Dialog? = null,
+        val grouping: HistoryGrouping = HistoryGrouping.None,
+        /** The tabs the history is split into. */
+        val groups: List<HistoryGroup> = emptyList(),
+        /** The open one, or null for all of the history. */
+        val selectedGroup: HistoryGroup? = null,
+    )
+
+    private class GroupedHistory(
+        val groups: List<HistoryGroup> = emptyList(),
+        val selected: HistoryGroup? = null,
+        val list: List<HistoryUiModel> = emptyList(),
     )
 
     sealed interface Dialog {

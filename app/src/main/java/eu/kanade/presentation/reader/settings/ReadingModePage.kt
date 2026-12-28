@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
@@ -15,6 +16,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewerSettings
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.HeadingItem
@@ -109,6 +111,8 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
         pref = viewModel.preferences.landscapeZoom,
     )
 
+    SidePaddingItems(viewModel)
+
     CheckboxItem(
         label = stringResource(MR.strings.pref_navigate_pan),
         pref = viewModel.preferences.navigateToPan,
@@ -143,8 +147,6 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
 
 @Composable
 private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel) {
-    val numberFormat = remember { NumberFormat.getPercentInstance() }
-
     HeadingItem(MR.strings.webtoon_viewer)
 
     val navigationModeWebtoon by viewModel.preferences.navigationModeWebtoon.collectAsState()
@@ -156,17 +158,7 @@ private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel
         onSelectInvertMode = viewModel.preferences.webtoonNavInverted::set,
     )
 
-    val webtoonSidePadding by viewModel.preferences.webtoonSidePadding.collectAsState()
-    SliderItem(
-        value = webtoonSidePadding,
-        valueRange = ReaderPreferences.let { it.WEBTOON_PADDING_MIN..it.WEBTOON_PADDING_MAX },
-        label = stringResource(MR.strings.pref_webtoon_side_padding),
-        valueString = numberFormat.format(webtoonSidePadding / 100f),
-        onChange = {
-            viewModel.preferences.webtoonSidePadding.set(it)
-        },
-        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-    )
+    SidePaddingItems(viewModel)
 
     CheckboxItem(
         label = stringResource(MR.strings.pref_crop_borders),
@@ -206,6 +198,28 @@ private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel
     CheckboxItem(
         label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
         pref = viewModel.preferences.webtoonDisableZoomOut,
+    )
+}
+
+@Composable
+internal fun SidePaddingItems(viewModel: ReaderSettingsViewModel) {
+    val readingMode by viewModel.readingMode.collectAsState()
+    val sidePadding = viewModel.preferences.sidePaddings.getValue(readingMode)
+    SidePaddingItem(MR.strings.pref_side_padding_portrait, sidePadding.portrait)
+    SidePaddingItem(MR.strings.pref_side_padding_landscape, sidePadding.landscape)
+}
+
+@Composable
+internal fun SidePaddingItem(labelRes: StringResource, preference: Preference<Int>) {
+    val numberFormat = remember { NumberFormat.getPercentInstance() }
+    val percent by preference.collectAsState()
+    SliderItem(
+        value = percent,
+        valueRange = ReaderPreferences.let { it.SIDE_PADDING_MIN..it.SIDE_PADDING_MAX },
+        label = stringResource(labelRes),
+        valueString = numberFormat.format(percent / 100f),
+        onChange = preference::set,
+        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     )
 }
 
