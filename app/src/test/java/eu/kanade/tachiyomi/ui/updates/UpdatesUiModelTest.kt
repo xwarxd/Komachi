@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.updates
 import eu.kanade.presentation.updates.UpdatesUiModel
 import eu.kanade.tachiyomi.data.download.model.Download
 import io.kotest.matchers.shouldBe
+import kotlinx.datetime.TimeZone
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
@@ -23,19 +24,19 @@ class UpdatesUiModelTest {
             item(chapterId = 20, mangaId = 2),
             item(chapterId = 12, mangaId = 1),
             item(chapterId = 11, mangaId = 1, dateFetch = today - 1.days),
-        ).inDisplayOrder(),
+        ).inDisplayOrder(TimeZone.UTC),
     )
 
     @Test
     fun `chapters of a manga from the same day are grouped`() {
-        describe(state.getUiModel(emptySet())) shouldBe listOf("day", "group 13 12", "20", "day", "11")
+        describe(state.getUiModel(TimeZone.UTC, emptySet())) shouldBe listOf("day", "group 13 12", "20", "day", "11")
     }
 
     @Test
     fun `chapters are listed below an expanded group`() {
-        val group = state.getUiModel(emptySet()).filterIsInstance<UpdatesUiModel.Group>().single()
+        val group = state.getUiModel(TimeZone.UTC, emptySet()).filterIsInstance<UpdatesUiModel.Group>().single()
 
-        describe(state.getUiModel(setOf(group.key))) shouldBe
+        describe(state.getUiModel(TimeZone.UTC, setOf(group.key))) shouldBe
             listOf("day", "group 13 12", "in group 13", "in group 12", "20", "day", "11")
     }
 

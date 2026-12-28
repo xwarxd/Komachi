@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.backup.models.toBackupTracking
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.datetime.TimeZoneContext
 import mihon.core.common.extensions.toByteArray
 import mihon.core.common.extensions.toEpochMillisOrZero
 import mihon.domain.gallery.interactor.GetGalleries
@@ -31,6 +32,7 @@ class MangaBackupCreator(
     private val trackRepository: TrackRepository,
     private val getGalleries: GetGalleries,
     private val getMangaGalleries: GetMangaGalleries,
+    private val timeZoneContext: TimeZoneContext,
 ) {
 
     /**
@@ -86,7 +88,10 @@ class MangaBackupCreator(
             }
 
             if (options.tracking) {
-                mangaObject.tracking = tracksByMangaId[manga.id].orEmpty().map { it.toBackupTracking() }
+                val timeZone = timeZoneContext.currentTimeZone()
+                mangaObject.tracking = tracksByMangaId[manga.id]
+                    .orEmpty()
+                    .map { it.toBackupTracking(timeZone) }
             }
 
             if (options.history) {
@@ -127,7 +132,7 @@ private fun Manga.toBackupManga() =
         notes = this.notes,
         initialized = this.initialized,
         memo = this.memo.toByteArray(),
-        nextUpdate = this.nextUpdate.toEpochMillisOrZero(),
+        nextUpdate = this.nextUpdate,
         altTitles = this.altTitles,
         banner = this.banner,
         language = this.language,

@@ -37,7 +37,7 @@ android {
     defaultConfig {
         applicationId = "app.komachi"
 
-        versionCode = 40
+        versionCode = 41
         versionName = "0.21.3"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")

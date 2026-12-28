@@ -4,7 +4,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupGallery
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import mihon.domain.gallery.interactor.GetGalleries
 import tachiyomi.domain.backup.model.RestoredHistory
@@ -22,11 +22,12 @@ class MangaRestorer(
     private val getGalleries: GetGalleries,
     private val fetchInterval: FetchInterval,
     private val sourceManager: SourceManager,
+    timeZoneContext: TimeZoneContext,
 ) {
 
-    private val timeZone = TimeZone.currentSystemDefault()
+    private val timeZone = timeZoneContext.currentTimeZone()
     private val now = Clock.System.now().toLocalDateTime(timeZone)
-    private val currentFetchWindow = fetchInterval.getWindow(now.date, timeZone)
+    private val currentFetchWindow = fetchInterval.getWindow(now.date)
 
     /**
      * Restores [backupMangas] all together, so either every one of them is restored or none is.
@@ -61,7 +62,7 @@ class MangaRestorer(
                     val history = it.getHistoryImpl()
                     RestoredHistory(it.url, history.readAt, history.readDuration)
                 },
-                tracks = backupManga.tracking.map { it.getTrackImpl() },
+                tracks = backupManga.tracking.map { it.getTrackImpl(timeZone) },
                 excludedScanlators = backupManga.excludedScanlators,
                 galleryId = backupGalleriesByOrder[backupManga.galleryOrder]?.let { dbGalleriesByName[it.name]?.id },
             )

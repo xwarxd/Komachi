@@ -45,6 +45,7 @@ import kotlinx.coroutines.plus
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.minus
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
@@ -81,6 +82,7 @@ class UpdatesViewModel(
     private val getChapter: GetChapter,
     private val libraryPreferences: LibraryPreferences,
     private val updatesPreferences: UpdatesPreferences,
+    private val timeZoneContext: TimeZoneContext,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -166,7 +168,7 @@ class UpdatesViewModel(
             .distinctUntilChanged()
             .flatMapLatest {
                 getUpdates.subscribe(
-                    Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault()),
+                    Clock.System.now().minus(3, DateTimeUnit.MONTH, timeZoneContext.currentTimeZone()),
                     unread = it.filterUnread.toBooleanOrNull(),
                     started = it.filterStarted.toBooleanOrNull(),
                     bookmarked = it.filterBookmarked.toBooleanOrNull(),
@@ -185,7 +187,7 @@ class UpdatesViewModel(
         updates
             .toUpdateItems()
             .applyFilters(itemPreferences)
-            .inDisplayOrder()
+            .inDisplayOrder(timeZoneContext.currentTimeZone())
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, null)
@@ -506,9 +508,9 @@ class UpdatesViewModel(
         val selectionMode = selected.isNotEmpty()
 
         /** Chapters of a manga from the same day take one row, with theirs below it if it's in [expandedGroups]. */
-        fun getUiModel(expandedGroups: Set<String>): List<UpdatesUiModel> {
+        fun getUiModel(timeZone: TimeZone, expandedGroups: Set<String>): List<UpdatesUiModel> {
             return buildList {
-                items.groupBy { it.fetchDay }.forEach { (day, dayItems) ->
+                items.groupBy { it.fetchDay(timeZone) }.forEach { (day, dayItems) ->
                     add(UpdatesUiModel.Header(day))
                     dayItems.groupBy { it.update.mangaId }.values.forEach { mangaItems ->
                         if (mangaItems.size == 1) {
@@ -552,9 +554,9 @@ data class UpdatesItem(
     val downloadProgressProvider: () -> Int,
     val selected: Boolean = false,
 ) {
-    val fetchDay: LocalDate get() = update.dateFetch.toLocalDate()
+    fun fetchDay(timeZone: TimeZone): LocalDate = update.dateFetch.toLocalDate(timeZone)
 }
 
 /** Puts chapters of a manga from the same day next to each other, where the latest of them is. */
-internal fun List<UpdatesItem>.inDisplayOrder(): List<UpdatesItem> =
-    groupBy { it.fetchDay to it.update.mangaId }.values.flatten()
+internal fun List<UpdatesItem>.inDisplayOrder(timeZone: TimeZone): List<UpdatesItem> =
+    groupBy { it.fetchDay(timeZone) to it.update.mangaId }.values.flatten()
