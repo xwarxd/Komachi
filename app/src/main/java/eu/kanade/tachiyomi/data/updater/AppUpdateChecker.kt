@@ -40,7 +40,7 @@ val GITHUB_REPO: String by lazy {
     if (isNightlyBuildType) {
         "mihonapp/mihon-preview"
     } else {
-        "mihonapp/mihon"
+        "xwarxd/Komachi"
     }
 }
 
@@ -48,7 +48,7 @@ val RELEASE_TAG: String by lazy {
     if (isNightlyBuildType) {
         "r${BuildConfig.COMMIT_COUNT}"
     } else {
-        "v${BuildConfig.VERSION_NAME}"
+        "komachi-${BuildConfig.VERSION_NAME}"
     }
 }
 
